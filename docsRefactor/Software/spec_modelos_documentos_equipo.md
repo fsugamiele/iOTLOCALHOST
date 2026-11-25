@@ -18,6 +18,7 @@ preguntas_abiertas: **0**
 
 ### 0.2 Pendiente para F2c (anotado, fuera de F2b)
 - **Alta sin modelo → «Crear modelo».** Cuando exista la pantalla de Modelos (F2c), el alta de una ficha sin modelos ofrecerá «Crear modelo» en lugar de «Sin modelo · documentación pendiente». La opción transitoria de B6 se retira en F2c.
+- **Descarga de archivos desde la UI (hallazgo B3b).** `GET /equipmentdocs/:id/file` exige el header `token` (`checkAuth`): un `<a href>` del navegador no lo manda. La UI de Manuales tiene que bajar el archivo con axios (`responseType: 'blob'`) o se decide otro mecanismo de autorización para descargas.
 
 ### 0.3 Decisiones de esta spec (se firman con ella)
 | # | Decisión | Fundamento |
@@ -483,3 +484,14 @@ Ninguno. Esta spec no reserva números DEC-REF (deuda de corpus abierta: 120–1
 Condición: el primer modelo de `cummins-pcc`, `ATS`, `ELTEK`, `GEN` o `SEC` se carga recién después del commit 8.
 
 B3a: busboy se instala con `npm install` dentro del contenedor `node`; el commit incluye **`app/package.json` y `app/package-lock.json`**, y nada más.
+
+## 13 · Deuda registrada (hallazgos de la verificación de P2, 2026-11-25)
+| # | Hallazgo | Evidencia | Estado |
+|---|---|---|---|
+| H1 | **Producción y P2 comparten `./app/`.** `node` y `node-p2` montan el mismo directorio (`docker_compose_production.yml:20`, `docker_compose_p2.yml:34`); P2 solo superpone su `.env` (`p2/app.env`, `:ro`, `docker_compose_p2.yml:35`). Todo código escrito para probar en P2 queda en disco para producción y entra en su próximo reinicio de `node` (incluido uno no planificado, p. ej. corte de luz). | Verificado con `docker inspect` y el compose. | Abierto. Mitigación vigente: probar en P2 sin reiniciar `node`; commitear solo lo probado. |
+| H2 | **`JWT_SECRET` igual en P2 y producción.** Un token firmado para P2 tiene firma válida en producción. Hoy lo mitiga que los usuarios difieren (el superadmin de prod no existe en P2 y viceversa → `checkAuth` no encuentra grants). | Comparación de la línea en `p2/app.env` vs `app/.env` sin imprimir valores. | Abierto. Rotar el de P2 no afecta a producción (CLAUDE.md §4: alcance de rotación). |
+| H3 | **`app/api/index.js:95` imprime la URI de Mongo con usuario y contraseña** (`console.log(uri)`) en el log de `node` y `node-p2`. | Lectura de `index.js:85-95`. | Se corrige en un commit aparte después de B3b. La contraseña ya quedó en los logs anteriores de ambos contenedores. |
+
+**Pendiente para la instalación del Hub (decisión Franco 2026-11-25, no se hace ahora):**
+- Rotar `MONGO_PASSWORD` (cierra lo que H3 ya dejó escrito en logs).
+- Rotar el `JWT_SECRET` de P2 para que deje de ser igual al de producción (cierra H2).
