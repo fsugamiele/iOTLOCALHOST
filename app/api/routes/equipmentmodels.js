@@ -6,6 +6,7 @@ const router = express.Router();
 const { checkAuth } = require("../middlewares/authentication.js");
 const EquipmentModel = require("../models/equipment_model.js");
 const ControllerProfile = require("../models/controller_profile.js");
+const EquipmentDoc = require("../models/equipment_doc.js");   // spec_modelos_documentos_equipo B3b
 import Device from "../models/device.js";
 import EquipmentSheet from "../models/equipment_sheet.js";
 
@@ -70,6 +71,8 @@ router.delete("/equipmentmodels/:modelId", checkAuth, async (req, res) => {
     if (!esSuperadmin(req)) return res.status(403).json({ status: "error", error: "forbidden: superadmin only" });
     const n = await Device.countDocuments({ equipmentModelId: req.params.modelId });
     if (n) return res.status(409).json({ status: "error", error: `el modelo está asignado a ${n} equipo(s): quitalo de los equipos primero` });
+    const d = await EquipmentDoc.countDocuments({ coversModels: req.params.modelId });
+    if (d) return res.status(409).json({ status: "error", error: `${d} documento(s) cubren este modelo: quitalo de su cobertura primero` });
     await EquipmentModel.deleteOne({ modelId: req.params.modelId });
     return res.json({ status: "success" });
   } catch (e) { return res.status(500).json({ status: "error", error: e.message }); }
