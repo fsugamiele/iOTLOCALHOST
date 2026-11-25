@@ -39,6 +39,12 @@ preguntas_abiertas: **0**
 | **B4** | Servicio `docStatus` | NORMAL | `app/api/services/docStatus.js` (nuevo) · `app/api/routes/equipmentmodels.js` | 2 |
 | **B5** | Equipo: modelo + N° de serie (API) | NORMAL | `app/api/models/device.js` · `app/api/routes/devices.js` · `app/api/routes/controllerprofiles.js` | 3 |
 | **B6** | Alta ficha → modelo → template + edición en el modal | NORMAL | `app/pages/devices.vue` | 1 |
+| **B7** | Simulador: el seed manda `equipmentModelId` cuando la ficha tiene modelos | LIGERO | `tools/device_simulator/seed.js` · `tools/device_simulator/lib/api.js` | 2 |
+
+> **Condición del primer modelo (Franco, 2026-11-25):** no se carga el primer modelo de una ficha que usa
+> el simulador (`cummins-pcc`, `ATS`, `ELTEK`, `GEN`, `SEC`) hasta que B7 esté commiteado. Las pruebas de
+> B2/B4/B5 que necesiten un modelo cargado se hacen en el entorno P2 o con una **ficha de prueba** que se
+> borra al terminar (§9).
 
 **Fuera de F2b (van a F2c):** pestaña «Manuales» y pantalla «Modelos» en `fichas.vue` (carga, listado, revisión); extracción de PDF a borrador; lectura de modelo/serie por Modbus (Qa9 con hierro); kit de visita. Hasta F2c, modelos y documentos se cargan por API (curl / seed HTTP).
 
@@ -51,7 +57,7 @@ preguntas_abiertas: **0**
 | Asignación de perfil | `app/api/routes/controllerprofiles.js:103-138` | B5: valida perfil ∈ `model.controllerProfiles` |
 | Borrado de perfil | `app/api/routes/controllerprofiles.js:90-99` | B2: 409 si un modelo lo lista |
 | Alta/edición de ficha | `app/api/routes/equipmentsheets.js:89-120, 164-296` · `app/pages/fichas.vue:131-152, 573, 596-606, 740-751` | B1: `requiresController` |
-| Alta por script | `tools/device_simulator/lib/api.js:104` (`POST /api/device`) | Ninguno: campos nuevos opcionales |
+| Alta por script | `tools/device_simulator/lib/api.js:104` (`POST /api/device`) · `tools/device_simulator/seed.js:184-191` | B7: manda `equipmentModelId` si la ficha tiene modelos |
 | Lectores de `devices` con proyección | `qa/lib/ruleQuality.js:136` · `qa/checks/reliability.js:79` · `qa/lib/backtest.js:125` · `qa/lib/simulate.js:50` · `qa/diag/parpadeo.js:24` · `tools/clasificar_reglas.js:75` | Ninguno: proyección explícita |
 | Lectores de `profileId` | `app/api/services/deviceLimits.js` · `app/api/routes/alarms.js` · `app/api/routes/rulepacks.js` · `qa/checks/reliability.js` | B5: solo cambia si `clearProfile` lo quita (caso 5.9) |
 | Fixtures qa | `qa/test/ruleQuality.itest.js:8, 27-37` · `qa/test/reliability.itest.js:11` | Ninguno |
@@ -347,6 +353,33 @@ async function resolveIdentity(equipmentModelId, serialNumber, deviceType, selfD
 - `createNewDevice` `:703-747`: valida ficha elegida; si `models.length > 0` y no hay modelo elegido → aviso «Elegí el modelo del equipo» y no envía (Q1); si `templatesDeFicha.length === 0` → aviso «La ficha X no tiene un template visible para tu usuario: creá uno en Templates» y no envía; manda `equipmentModelId` / `serialNumber` solo si tienen valor; `409` → muestra el mensaje del backend.
 - Modal de parámetros (`:286-333`, `:500-562`): suma Modelo + N° de serie arriba; el desplegable de controladora (`:310-312`) se filtra por `model.controllerProfiles` cuando la lista no está vacía. `saveRefParams` llama `PUT /device/identity` **antes** de `PUT /device/profile`; ante `PROFILE_MISMATCH` pide confirmación y reintenta con `clearProfile: true`.
 
+### B7 · Simulador: el seed manda `equipmentModelId` cuando la ficha tiene modelos
+Requiere B2 (lee `GET /equipmentmodels`). Debe estar commiteado **antes** de cargar el primer modelo de `cummins-pcc`, `ATS`, `ELTEK`, `GEN` o `SEC`.
+
+**`tools/device_simulator/lib/api.js`** — después de `createDevice` (`:103-107`):
+```js
+// spec_modelos_documentos_equipo B7 — modelos cargados para una ficha (Q1: si hay, el alta exige uno).
+async function getEquipmentModels(token, deviceType) {
+  const r = await request('GET', `/api/equipmentmodels?deviceType=${encodeURIComponent(deviceType)}`, null, token);
+  if (r.body?.status !== 'success') throw new Error(`getEquipmentModels(${deviceType}) failed: ${r.body?.error ?? `HTTP ${r.status}`}`);
+  return r.body.data;
+}
+```
+(y sumarla al `module.exports` del archivo).
+
+**`tools/device_simulator/seed.js`**
+- Las definiciones de template por rol (`:40`, `:59`, `:82`, `:111`) aceptan un campo opcional `equipmentModelId` (ausente hoy).
+- `ensureDevice` (`:166-195`), antes de `api.createDevice` (`:184`):
+  - `const models = await api.getEquipmentModels(token, role);`
+  - Si `models.length === 0` → alta igual que hoy (sin modelo).
+  - Si `models.length > 0` y la definición del rol trae `equipmentModelId` que está en `models` → se manda en el body de `:184-191`.
+  - Si `models.length > 0` y la definición no lo trae o no está en la lista → **el seed se detiene** con «La ficha <role> tiene modelos (<lista>): poné equipmentModelId en la definición del rol». No elige un modelo por su cuenta.
+- La firma de `ensureDevice` recibe la definición del rol (o su `equipmentModelId`) desde el bucle de `:272-277`.
+
+**ELTEK:** `seed.js` no crea equipos `ELTEK` (solo los cuatro roles de arriba); los equipos simulados ELTEK nacen por el alta de la UI con el interruptor «simulado» (`devices.vue:44-49`), que en B6 ya exige modelo. La condición del primer modelo igual lo incluye.
+
+**Prueba:** con 0 modelos en las fichas del simulador, `seed.js` contra una base limpia crea lo mismo que hoy (mismos nombres, `deviceType` y bindeo). Con la ficha de prueba de §9 y un rol de prueba: sin `equipmentModelId` → se detiene con el mensaje; con él → el equipo nace con `equipmentModelId`.
+
 ## 4 · Campos que entran / salen / mutan
 | Campo | Entra | Sale | Muta | Dónde |
 |---|---|---|---|---|
@@ -382,7 +415,7 @@ async function resolveIdentity(equipmentModelId, serialNumber, deviceType, selfD
 | 5.3 | Misma serie en modelos distintos | Permitido. |
 | 5.4 | Serie con espacios o vacía | Se recorta; vacía = ausente (no entra al índice parcial). |
 | 5.5 | Modelo de otra ficha | 400. |
-| 5.6 | Alta por script sin los campos nuevos (`tools/device_simulator`) | Igual que hoy mientras la ficha no tenga modelos. Cuando la tenga → 400 (Q1): el seed del simulador tendrá que mandar `equipmentModelId`. Se declara; el simulador no se toca en F2b. |
+| 5.6 | Alta por script sin los campos nuevos (`tools/device_simulator`) | Igual que hoy mientras la ficha no tenga modelos. Cuando la tenga → 400 (Q1). Lo resuelve **B7**; hasta entonces rige la condición del primer modelo (§1). |
 | 5.6b | Ficha con modelos, alta sin modelo (API o UI) | 400 (Q1). |
 | 5.6c | La ficha gana su primer modelo y ya tiene equipos sin modelo | Siguen válidos; quedan «pendiente» hasta que se les asigne modelo. |
 | 5.6d | Quitar el modelo a un equipo cuya ficha tiene modelos | 400 (misma regla que el alta). |
@@ -410,10 +443,11 @@ Ninguno. Esta spec no reserva números DEC-REF (deuda de corpus abierta: 120–1
 
 ## 9 · Cómo se prueba (por la API real, con `token` en el header)
 - **B1:** `PUT /api/equipmentsheet/SEC` con `{newEquipmentSheet:{requiresController:false}}` → Mongo `equipmentsheets.findOne({deviceType:'SEC'}).requiresController === false`; `GET` de una ficha sin tocar → `true`. `version` subió en 1.
-- **B2:** crear `cummins-c33d5` con `controllerProfiles:['cummins-pcc1302']` → 200; repetir con un perfil inexistente → 400; con `deviceType:'SEC'` y un perfil → 400; `DELETE /controllerprofiles/cummins-pcc1302` → 409.
+- **Ficha de prueba (condición del primer modelo, §1):** las pruebas que necesitan un modelo cargado usan la ficha `zz-prueba-f2b` (1 variable `rpm`), el perfil `zz-prueba-pcc` y, para B5, el template `zz-prueba-f2b-tpl`, o se corren en P2. Al terminar se borran en este orden: equipos de prueba → documentos → modelos → perfil → template → ficha, y se verifica con Mongo que no quedó nada con prefijo `zz-prueba`. **Nunca** se carga un modelo en `cummins-pcc`, `ATS`, `ELTEK`, `GEN` o `SEC` antes de B7.
+- **B2:** crear `zz-prueba-c33d5` en la ficha `zz-prueba-f2b` con `controllerProfiles:['zz-prueba-pcc']` → 200; repetir con un perfil inexistente → 400; con `deviceType:'SEC'` y un perfil → 400 (por B1, una vez destildada SEC; no crea nada); `DELETE /controllerprofiles/zz-prueba-pcc` → 409.
 - **B3a:** `docker exec node node -e "require('busboy')"` sin error; `git diff --stat` = solo `package.json` y `package-lock.json`.
 - **B3b:** `curl -F meta=@meta.json -F file=@0961-0218.pdf` (19,3 MB) → 200, `pages` = 81 (spec madre §1); repetir → 409; Mongo: `manuals.files` tiene 1 documento con `length` = bytes del archivo; `GET /equipmentdocs/:id/file` → `sha256sum` igual al original.
-- **B4:** con el modelo de B2 y sin documentos → pendiente (faltan especificaciones y manual); publicar un doc `servicio` que cubra `cummins-pcc1302` → sigue pendiente (faltan especificaciones); publicar `especificaciones` → incompleta; `partes` + `modelo3d` → completa. Ficha `SEC` sin modelos → pendiente.
+- **B4:** con el modelo de prueba de B2 y sin documentos → pendiente (faltan especificaciones y manual); publicar un doc `servicio` que cubra `zz-prueba-pcc` → sigue pendiente (faltan especificaciones); publicar `especificaciones` → incompleta; `partes` + `modelo3d` → completa. Ficha `SEC` sin modelos → pendiente.
 - **B3b (Q2):** sin `DOC_MAX_MB` un archivo de 101 MB → 413; con `DOC_MAX_MB=20` y `docker restart node`, el manual de 19,3 MB pasa y uno de 21 MB → 413 (después se saca la variable).
 - **B5:** `getIndexes()` en `devices` muestra `uniq_model_serial` con `partialFilterExpression`; casos 5.1, 5.2, 5.3, 5.5, 5.6b, 5.6d, 5.9 por curl; el alta sin campos nuevos sigue devolviendo `dId` + `password`; no quedan `saverrules` huérfanas tras un 409 (contar antes y después).
 - **Regresión:** `docker exec wanomi-qa node /home/qa/qa/test/reliability.itest.js` y `ruleQuality.itest.js` pasan sin cambios; `tools/apertura.sh` verde.
@@ -441,5 +475,8 @@ Ninguno. Esta spec no reserva números DEC-REF (deuda de corpus abierta: 120–1
 | 5 | B4 | `Documentación del modelo: estado calculado (pendiente / incompleta / completa)` |
 | 6 | B5 | `Equipo: modelo y número de serie con unicidad por modelo` |
 | 7 | B6 | `Alta de equipo: elegir ficha y modelo; el template se resuelve solo` |
+| 8 | B7 | `Simulador: el seed manda equipmentModelId cuando la ficha tiene modelos` |
+
+Condición: el primer modelo de `cummins-pcc`, `ATS`, `ELTEK`, `GEN` o `SEC` se carga recién después del commit 8.
 
 B3a: busboy se instala con `npm install` dentro del contenedor `node`; el commit incluye **`app/package.json` y `app/package-lock.json`**, y nada más.
