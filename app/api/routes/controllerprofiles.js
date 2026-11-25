@@ -5,6 +5,7 @@ const router = express.Router();
 const { checkAuth } = require("../middlewares/authentication.js");
 const { buildWriteFilter } = require("../middlewares/scope.js");
 const ControllerProfile = require("../models/controller_profile.js");
+const EquipmentModel = require("../models/equipment_model.js");   // spec_modelos_documentos_equipo B2
 import Device from "../models/device.js";
 import EquipmentSheet from "../models/equipment_sheet.js";
 
@@ -92,6 +93,9 @@ router.delete("/controllerprofiles/:profileId", checkAuth, async (req, res) => {
     if (!esSuperadmin(req)) return res.status(403).json({ status: "error", error: "forbidden: superadmin only" });
     const n = await Device.countDocuments({ profileId: req.params.profileId });
     if (n) return res.status(409).json({ status: "error", error: `el perfil está asignado a ${n} equipo(s): quitalo de los equipos primero` });
+    // spec_modelos_documentos_equipo B2 — un perfil listado en un modelo no se borra (D1).
+    const m = await EquipmentModel.countDocuments({ controllerProfiles: req.params.profileId });
+    if (m) return res.status(409).json({ status: "error", error: `el perfil está listado en ${m} modelo(s) de equipo: quitalo de esos modelos primero` });
     await ControllerProfile.deleteOne({ profileId: req.params.profileId });
     publishEdgeReload(`DELETE perfil ${req.params.profileId}`);
     return res.json({ status: "success" });

@@ -1,0 +1,78 @@
+// spec_modelos_documentos_equipo B2 (DEC-REF-152 · Qa12) — API de modelos de equipo (Ficha → Modelo →
+// Controladora). Catálogo global como fichas y perfiles: lee cualquier usuario autenticado, escribe
+// solo superadmin (D3). Los modelos no afectan al edge: no hay reload. B4 suma el estado de documentación.
+const express = require("express");
+const router = express.Router();
+const { checkAuth } = require("../middlewares/authentication.js");
+const EquipmentModel = require("../models/equipment_model.js");
+const ControllerProfile = require("../models/controller_profile.js");
+import Device from "../models/device.js";
+import EquipmentSheet from "../models/equipment_sheet.js";
+
+const ID_RE = /^[a-z0-9][a-z0-9-]*$/;   // mismo formato que profileId (controllerprofiles.js:11)
+const esSuperadmin = (req) => (req.userData.grants || []).some((g) => g.role === 'superadmin');
+
+// GET /equipmentmodels[?deviceType=]
+router.get("/equipmentmodels", checkAuth, async (req, res) => {
+  try {
+    const q = req.query.deviceType ? { deviceType: String(req.query.deviceType) } : {};
+    const data = await EquipmentModel.find(q).sort({ deviceType: 1, model: 1 }).lean();
+    return res.json({ status: "success", data });
+  } catch (e) { return res.status(500).json({ status: "error", error: e.message }); }
+});
+
+router.get("/equipmentmodels/:modelId", checkAuth, async (req, res) => {
+  try {
+    const data = await EquipmentModel.findOne({ modelId: req.params.modelId }).lean();
+    if (!data) return res.status(404).json({ status: "error", error: "modelo no encontrado" });
+    const devices = await Device.countDocuments({ equipmentModelId: data.modelId });
+    return res.json({ status: "success", data, devices });
+  } catch (e) { return res.status(500).json({ status: "error", error: e.message }); }
+});
+
+// PUT /equipmentmodels/:modelId — crea o reemplaza. Body: { model: {...} }
+router.put("/equipmentmodels/:modelId", checkAuth, async (req, res) => {
+  try {
+    if (!esSuperadmin(req)) return res.status(403).json({ status: "error", error: "forbidden: superadmin only" });
+    const modelId = req.params.modelId;
+    const m = (req.body && req.body.model) || null;
+    if (!ID_RE.test(modelId)) return res.status(400).json({ status: "error", error: "modelId inválido (minúsculas, números y guiones)" });
+    if (!m || !m.deviceType || !String(m.model || '').trim()) return res.status(400).json({ status: "error", error: "model.deviceType y model.model son requeridos" });
+    const sheet = await EquipmentSheet.findOne({ deviceType: m.deviceType }).lean();
+    if (!sheet) return res.status(400).json({ status: "error", error: `no existe la ficha ${m.deviceType}` });
+    if (m.controllerProfiles != null && !Array.isArray(m.controllerProfiles)) return res.status(400).json({ status: "error", error: "controllerProfiles debe ser una lista" });
+    const profiles = [...new Set(m.controllerProfiles || [])];
+    // P6 + hallazgo B1: requiresController ausente = true → solo un false explícito cierra la lista.
+    if (sheet.requiresController === false && profiles.length) {
+      return res.status(400).json({ status: "error", error: `la ficha ${m.deviceType} no lleva controladora: controllerProfiles debe ir vacío` });
+    }
+    for (const pid of profiles) {
+      const p = await ControllerProfile.findOne({ profileId: pid }).select('deviceType').lean();
+      if (!p) return res.status(400).json({ status: "error", error: `no existe el perfil ${pid}` });
+      if (p.deviceType !== m.deviceType) return res.status(400).json({ status: "error", error: `el perfil ${pid} es de ${p.deviceType}, no de ${m.deviceType}` });
+    }
+    const prev = await EquipmentModel.findOne({ modelId }).select('deviceType createdAt').lean();
+    if (prev && prev.deviceType !== m.deviceType) {
+      const n = await Device.countDocuments({ equipmentModelId: modelId });
+      if (n) return res.status(409).json({ status: "error", error: `el modelo está asignado a ${n} equipo(s) de ${prev.deviceType}: no se puede pasar a ${m.deviceType}` });
+    }
+    const doc = { ...m, modelId, controllerProfiles: profiles };
+    delete doc._id; delete doc.createdAt; delete doc.updatedAt; delete doc.__v;
+    // findOneAndReplace pierde createdAt al reemplazar: se conserva el del modelo previo (Franco 2026-11-25).
+    if (prev && prev.createdAt) doc.createdAt = prev.createdAt;
+    const saved = await EquipmentModel.findOneAndReplace({ modelId }, doc, { upsert: true, new: true, runValidators: true });
+    return res.json({ status: "success", data: saved });
+  } catch (e) { return res.status(400).json({ status: "error", error: e.message }); }
+});
+
+router.delete("/equipmentmodels/:modelId", checkAuth, async (req, res) => {
+  try {
+    if (!esSuperadmin(req)) return res.status(403).json({ status: "error", error: "forbidden: superadmin only" });
+    const n = await Device.countDocuments({ equipmentModelId: req.params.modelId });
+    if (n) return res.status(409).json({ status: "error", error: `el modelo está asignado a ${n} equipo(s): quitalo de los equipos primero` });
+    await EquipmentModel.deleteOne({ modelId: req.params.modelId });
+    return res.json({ status: "success" });
+  } catch (e) { return res.status(500).json({ status: "error", error: e.message }); }
+});
+
+module.exports = router;
