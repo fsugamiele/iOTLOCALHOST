@@ -7,6 +7,7 @@ const { checkAuth } = require("../middlewares/authentication.js");
 const EquipmentModel = require("../models/equipment_model.js");
 const ControllerProfile = require("../models/controller_profile.js");
 const EquipmentDoc = require("../models/equipment_doc.js");   // spec_modelos_documentos_equipo B3b
+const { docStatus } = require("../services/docStatus.js");   // spec_modelos_documentos_equipo B4 (P3)
 import Device from "../models/device.js";
 import EquipmentSheet from "../models/equipment_sheet.js";
 
@@ -18,7 +19,16 @@ router.get("/equipmentmodels", checkAuth, async (req, res) => {
   try {
     const q = req.query.deviceType ? { deviceType: String(req.query.deviceType) } : {};
     const data = await EquipmentModel.find(q).sort({ deviceType: 1, model: 1 }).lean();
-    return res.json({ status: "success", data });
+    const st = await docStatus(q);   // B4: una sola consulta por request, no una por modelo
+    return res.json({ status: "success", data: data.map(m => ({ ...m, docStatus: st.models[m.modelId] })) });
+  } catch (e) { return res.status(500).json({ status: "error", error: e.message }); }
+});
+
+// GET /docstatus[?deviceType=] — spec B4: estado de documentación de fichas y modelos (lo usan F2c y el alta, B6).
+router.get("/docstatus", checkAuth, async (req, res) => {
+  try {
+    const q = req.query.deviceType ? { deviceType: String(req.query.deviceType) } : {};
+    return res.json({ status: "success", data: await docStatus(q) });
   } catch (e) { return res.status(500).json({ status: "error", error: e.message }); }
 });
 
