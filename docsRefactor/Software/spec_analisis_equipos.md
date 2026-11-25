@@ -181,3 +181,21 @@ Leyenda: **Existe** = ya está en la plataforma · **Calculable** = los datos ya
 - Baseline del motor M: solo dentro de reglas, no se guarda → la banda habitual la calcula el análisis.
 - **Riesgos:** `backup_iotix_2026-10-14_2336.archive` sin trackear en la raíz del repo (no debe entrar a git); `docsRefactor/_biblioteca_campo/MANUALES/` sin trackear (PDF de terceros: definir si van a git o a volumen).
 - Consulta Mongo falló por autenticación (variables mal cargadas) → repetir.
+
+## 12 · Adenda 2026-11-25 — Qa12 y respuestas de Franco a F2a
+> Adenda ≠ especificación (plantilla de spec, §0). El diff exacto vive en
+> `docsRefactor/Software/spec_modelos_documentos_equipo.md` (F2b). Decisión registrada: DEC-REF-152.
+
+**Qa12 (firmada 2026-11-25, texto de la fila DEC-REF-152):** tres niveles — **Ficha** (tipo: variables y límites genéricos) → **Modelo** (documentación obligatoria: hoja de datos + manual de controladora; partes y 3D optativos con marca «documentación incompleta») → **Controladora** (perfil). Las fichas existentes quedan «documentación pendiente» sin bloquear equipos.
+
+**Respuestas a las preguntas abiertas de F2a:**
+| # | Pregunta | Respuesta de Franco |
+|---|---|---|
+| P1 | Alta: ¿se elige ficha o template? | En el alta se elige **ficha → modelo**; el template se resuelve solo según el `deviceType` de la ficha (si hay más de uno, desplegable). En backend el `deviceType` **sigue saliendo del template** (DEC-REF-91/92 no se toca). |
+| P2 | ¿Dónde viven los archivos? | **GridFS** (`mongoose.mongo.GridFSBucket`) + **busboy** para subir por streaming directo a GridFS, sin base64. Se acepta sumar la dependencia. |
+| P3 | Estado de documentación | **Calculado** (servicio `docStatus`), no guardado. |
+| P4 | Tipos de documento | Un manual tipo **«servicio»** cumple el obligatorio de controladora si su `coversProfiles` incluye el `profileId`. Se agrega el tipo **«referencia»** (optativo, no cuenta como obligatorio). |
+| P5 | Unicidad del N° de serie | `serialNumber` **optativo**; índice **único parcial** `{equipmentModelId, serialNumber}` cuando `serialNumber` existe. |
+| P6 | Equipos sin controladora | La ficha gana **`requiresController`** (Boolean, default `true`; `false` para SEC y GEN). Obligatorios: con controladora = especificaciones + manual de controladora; sin controladora = solo especificaciones. |
+
+**Medido en F2a (2026-11-25):** 5 fichas (`cummins-pcc`, `ATS`, `SEC`, `GEN`, `ELTEK`, todas con `manual: null`), 1 perfil (`cummins-pcc1302`), 16 equipos (2 con `profileId`), 5 templates (1 por ficha, ninguno sin `deviceType`). El manual de partes 0961-0218 pesa 19,3 MB: supera el máximo de 16 MB por documento de Mongo y, en base64, el parser de 25 MB de `app/api/index.js:20`.
