@@ -91,3 +91,7 @@ docsRefactor/_biblioteca_campo/*.jpeg
 docsRefactor/_biblioteca_campo/*.crdownload*
 docsRefactor/Hardware/fotos/
 backups/
+
+# Dumps de Mongo (mongodump --archive) y manuales de fabricante (binarios, no versionar)
+*.archive
+docsRefactor/_biblioteca_campo/MANUALES/
