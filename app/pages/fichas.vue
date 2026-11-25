@@ -150,6 +150,16 @@
           <small class="text-muted">Se muestra en el detalle de una alarma, en "Equipos del sitio ahora".</small>
         </div>
       </div>
+      <div class="row">
+        <div class="col-12 form-group">
+          <!-- spec_modelos_documentos_equipo B1 (P6): define qué documentación es obligatoria en cada modelo. -->
+          <label style="display:flex;align-items:center;gap:8px">
+            <input type="checkbox" v-model="newSheet.requiresController">
+            Este tipo de equipo tiene controladora
+          </label>
+          <small class="text-muted">Si está tildado, cada modelo exige hoja de datos + manual de la controladora. Si no (sensores propios, genéricos), solo hoja de datos.</small>
+        </div>
+      </div>
 
       <!-- DEC-REF-115 (#85) — parámetros del cálculo de autonomía de LA
            PLATAFORMA: el edge-engine deriva y publica autonomy_hours como
@@ -570,7 +580,7 @@ export default {
     },
     emptySheet() {
       return {
-        deviceType: '', manufacturer: '', model: '', origin: 'own', domain: '', primaryVariable: '', variables: [],
+        deviceType: '', manufacturer: '', model: '', origin: 'own', domain: '', primaryVariable: '', requiresController: true, variables: [],
         // DEC-REF-115 (#85): parámetros del cálculo de autonomía (vacío = sin cálculo).
         autonomy: { fuelVariable: '', tankCapacity: '', consumptionLph: '', runningVariable: '', runningThreshold: '', windowHours: '', minRunMinutes: '' },
       };
@@ -604,6 +614,7 @@ export default {
         origin: c.origin || 'own',
         domain: c.domain || '',
         primaryVariable: c.primaryVariable || '',
+        requiresController: c.requiresController !== false,   // spec_modelos_documentos_equipo B1: ausente = true
         // DEC-REF-115 (#85): config de autonomía (vacía si la ficha no tiene).
         // Auditoría 2026-10-14 (F-04): se conservan TODOS los campos del bloque
         // (flowVariable, flowScale, …) aunque el form no los muestre.
@@ -749,6 +760,7 @@ export default {
           origin: this.newSheet.origin,
           domain: this.newSheet.domain || '',
           primaryVariable: this.newSheet.primaryVariable || '',
+          requiresController: this.newSheet.requiresController !== false,   // spec_modelos_documentos_equipo B1 (P6)
           // DEC-REF-115 (#85): con variable de combustible → bloque completo;
           // sin ella → null (limpia; la plataforma no calcula a medias).
           autonomy: this.newSheet.autonomy.fuelVariable

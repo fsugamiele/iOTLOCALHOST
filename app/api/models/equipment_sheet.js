@@ -90,6 +90,10 @@ const equipmentSheetSchema = new Schema({
   variables:    { type: [VariableSchema], default: [] },
   // spec_detalle_alarma_v2 (Qj4) — medición que resume el estado del equipo en el detalle de alarma.
   primaryVariable: { type: String, default: '' },
+  // spec_modelos_documentos_equipo B1 (P6, Franco 2026-11-25) — ¿el equipo tiene controladora?
+  // true: obligatorios del modelo = especificaciones + manual de controladora. false (SEC, GEN):
+  // solo especificaciones. Ausente en fichas viejas = true (default en lectura, sin migración).
+  requiresController: { type: Boolean, default: true },
   // DEC-REF-115 (#85): parámetros del cálculo de autonomía de la plataforma.
   autonomy:     { type: AutonomySchema, default: undefined },
   createdTime:  { type: Number },                                // convención de la casa (operator.js:12, zone.js:14) — declarado
