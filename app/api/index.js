@@ -93,7 +93,7 @@ var uri =
   "/" +
   mongoDatabase;
 
-  console.log(uri);
+  console.log(`Mongo: ${mongoHost}:${mongoPort}/${mongoDatabase}`);   // H3: sin usuario ni contraseña
 
 const options = {
   useNewUrlParser: true,
