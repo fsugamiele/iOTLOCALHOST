@@ -296,6 +296,9 @@ async function docStatus({ deviceType } = {}) {
 
 module.exports = { docStatus, statusOfModel };
 ```
+**Hallazgo de B1 (prueba 2026-11-25): `requiresController` ausente = `true` (comparar `!== false`).** Los GET de fichas usan `.lean()` (`equipmentsheets.js:80`, `:300`), que **no aplica defaults**: las fichas viejas que nunca pasaron por `.save()` después de B1 (`cummins-pcc`, `ATS`, `ELTEK`) devuelven el campo **ausente**, no `true`. Todo consumidor de `requiresController` (este servicio, la regla 5 del PUT de B2, `fichas.vue`, B6) compara `!== false`; nunca `=== true` ni truthiness. No se migra ni se corrige en B1.
+Efecto colateral observado: el `.save()` del PUT escribe además los defaults que faltaban en fichas viejas (SEC v2 → v3 quedó con `primaryVariable: ""`); mismo significado que ausente, no se investiga (decisión Franco 2026-11-25).
+
 **`app/api/routes/equipmentmodels.js`**:
 - `GET /equipmentmodels` suma `docStatus` a cada modelo (`docStatus({ deviceType })`, una sola llamada por request).
 - Ruta nueva `GET /docstatus[?deviceType=]` → devuelve el objeto completo (para la lista de fichas en F2c y el alta en B6).
