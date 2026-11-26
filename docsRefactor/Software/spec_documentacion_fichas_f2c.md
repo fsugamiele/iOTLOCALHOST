@@ -1,0 +1,239 @@
+# SPEC — F2c · Documentación de fichas: Modelos y Manuales en la UI · 2026-11-26 · A FIRMAR
+
+**Decisión que implementa:** DEC-REF-152 (Qa3, Qa8, Qa11, Qa12) sobre la base de F2b
+(`spec_modelos_documentos_equipo.md`, cerrada 2026-11-26) + firmas de Franco **Qc1–Qc6** y respuestas al
+candado de C0 (2026-11-26). Rama: `feature/analisis-equipos`.
+**Recon que la funda:** C0 (2026-11-26, solo lectura) — archivo:línea citados en cada bloque.
+
+**Alcance F2c:** C1 Fichas › Modelos · C2 Fichas › Manuales (subir, listar, estados borrador → revisado →
+publicado, descarga con axios) · C3 «Crear modelo» en una ventana dentro del alta · C4 carga real del C33D5
+en producción (al final, con su propia compuerta; acá solo enunciado). **Sin extractor de PDF** (va en F2d).
+**Solo superadmin** crea, sube y cambia estados (Qc2).
+
+**Regla de UI (heredada de B6):** nada de términos de backend ni IDs internos en la pantalla (ni `modelId`,
+`profileId`, `deviceType`, `dId`, `sha256`, ni nombres de campo). Cada error del servidor que la UI muestra
+llega con un `code` y la UI arma el texto con nombres visibles.
+
+## 0 · CANDADO
+preguntas_abiertas: **0**
+
+### 0.1 Respuestas firmadas al candado de C0 (Franco, 2026-11-26)
+| # | Pregunta | Respuesta |
+|---|---|---|
+| 1 | Alta en ficha sin modelos, usuario **no** superadmin | Sigue como hoy (Q1 de F2b): «Sin modelo · documentación pendiente», con el texto agregado **«Pedí al administrador que cree el modelo»**. |
+| 2 | Borrado de documento | **Borrado lógico:** `deletedAt` / `deletedBy` + entrada en el historial; el archivo en GridFS **se conserva**; se oculta de la lista y **no cuenta** para el estado de documentación; **«Restaurar» solo superadmin**. Si se sube un archivo con el mismo contenido que uno borrado, el 409 lo indica (`code: DOC_DELETED` + `existingId`) y la UI ofrece restaurarlo. |
+| 3 | Pantalla | Un botón **«Documentación»** por fila de ficha → ventana con **dos pestañas: Modelos y Manuales**. |
+| 4 | Equipo `TEST` (`zq9hU7nI`, sitio cr0002) | Se borra **al empezar C4**, con su propia compuerta. |
+| 5 | Hoja de datos DS93-CPGK | Franco la descarga; se carga como **especificaciones en C4**. Hasta entonces `cummins-c33d5` queda **«pendiente»**. |
+| — | Ajuste a C1a | El 409 por cambio de ficha de un modelo (`equipmentmodels.js:68`) también lleva `code: MODEL_SHEET_LOCKED` y conteo; la UI muestra **nombres de ficha**, nunca IDs. |
+
+### 0.2 Corrección a Qc4
+Qc4 decía que `cummins-c33d5` con partes, servicio, controladora, referencia y modelo 3D (sin
+especificaciones) quedaría **«incompleta»**. Es **«pendiente»**: especificaciones es obligatoria
+(`app/api/services/docStatus.js:20`) y con un obligatorio faltante el estado es `pendiente` (`:27`). Con la
+hoja de datos DS93-CPGK cargada como especificaciones y todo publicado, pasa a **«completa»** (partes y
+modelo 3D presentes, `:26-27`).
+
+### 0.3 Decisiones de esta spec (se firman con ella)
+| # | Decisión | Fundamento |
+|---|---|---|
+| Dc1 | El autor se guarda como **snapshot** (`by` = userId + `byName` = nombre del usuario al momento de escribir). | El token solo trae `_id` y `email` (`app/api/routes/users.js:50`) y `GET /user` es solo superadmin (`users.js:223-226`): quien lee manuales sin ser superadmin no podría traducir un userId a nombre. |
+| Dc2 | El historial del documento es **append-only** (`history[]`), una entrada por alta, edición (con valor anterior de cada campo cambiado), cambio de estado, borrado y restauración. | Qc2 + spec madre §8 («cada cambio guarda quién, cuándo y valor anterior»). Hoy faltan rechazo, despublicar, edición y borrado (C0 punto 3). |
+| Dc3 | La papelera se ve con un interruptor **«Mostrar papelera»** solo para superadmin (`GET /equipmentdocs?deleted=1`). | Sin forma de ver lo borrado, «Restaurar» solo sería alcanzable por el 409 al re-subir (respuesta 2). |
+| Dc4 | El 409 al borrar un modelo cubierto (`MODEL_COVERED`) **cuenta también los documentos en la papelera** (con su conteo aparte). | Un documento restaurado no puede quedar cubriendo un modelo que ya no existe. |
+| Dc5 | El ID técnico del modelo (`modelId`) **se genera solo** desde fabricante + modelo (minúsculas, guiones; sufijo `-2`, `-3` si ya existe) y **nunca se muestra**. | Regla de UI. `ID_RE` de `equipmentmodels.js:12` se sigue cumpliendo. |
+| Dc6 | Un documento borrado **no se descarga** (404) hasta restaurarlo. | Coherente con «se oculta de la lista». |
+
+## 1 · Presupuesto (bloques ≤ 6 archivos)
+| Bloque | Concern | Tipo | Archivos (LISTA CERRADA) | n |
+|---|---|---|---|---|
+| **C1a** | Backend Qc2: autor, historial, borrado lógico, `code` en los errores | PESADO | `app/api/services/autor.js` (nuevo) · `app/api/models/equipment_model.js` · `app/api/routes/equipmentmodels.js` · `app/api/models/equipment_doc.js` · `app/api/routes/equipmentdocs.js` · `app/api/services/docStatus.js` | 6 |
+| **C1** | Fichas › Documentación › Modelos | NORMAL | `app/components/fichas/DocumentacionFicha.vue` (nuevo) · `app/components/fichas/EquipmentModels.vue` (nuevo) · `app/components/fichas/ModelForm.vue` (nuevo) · `app/pages/fichas.vue` | 4 |
+| **C2** | Fichas › Documentación › Manuales | PESADO | `app/components/fichas/EquipmentDocs.vue` (nuevo) · `app/components/fichas/DocumentacionFicha.vue` | 2 |
+| **C3** | «Crear modelo» dentro del alta | NORMAL | `app/pages/devices.vue` (reusa `ModelForm.vue` de C1) | 1 |
+| **C4** | Carga real del C33D5 en producción | — | Solo enunciado (§8); spec y compuerta propias. | — |
+
+C1, C2 y C3 terminan cada uno con **rebuild de Nuxt + reinicio de `node` y `node-p2` seguidos** (H1: comparten `./app/`).
+
+## 2 · Consumidores
+| Consumidor | archivo:línea | Qué le cambia |
+|---|---|---|
+| Lista de documentos | `app/api/routes/equipmentdocs.js:138` | C1a: oculta borrados; `?deleted=1` solo superadmin |
+| Descarga | `equipmentdocs.js:151` | C1a: 404 si está borrado (Dc6) |
+| Alta de documento / duplicado | `equipmentdocs.js:167-192`, `:181-183` | C1a: historial; `DOC_DUPLICATE` / `DOC_DELETED` |
+| Edición / estados / borrado | `equipmentdocs.js:195`, `:217-228`, `:236` | C1a: historial; borrado lógico; ruta nueva `restore` |
+| Estado de documentación | `app/api/services/docStatus.js:38` | C1a: excluye borrados |
+| Modelos: alta/edición/borrado | `app/api/routes/equipmentmodels.js:45-77`, `:68`, `:79-85` | C1a: autor; `code` + conteos en los 409 |
+| Fichas (tabla) | `app/pages/fichas.vue:55-81`, `:407-415`, `:519-522` | C1: botón «Documentación» + ventana con pestañas |
+| Molde de componente | `app/components/fichas/ControllerProfiles.vue:13-32`, `:34-100`, `:109`, `:126` | C1/C2 copian el patrón lista ↔ formulario, `isSuperadmin` por prop, `hdr()` |
+| Pestañas | `app/pages/admin/index.vue:18`, `:330`, `:345-346` | C1 importa `Tabs`/`TabPane` igual |
+| Descarga por blob | `app/components/alarms/AlarmTrendChart.vue:402-414` | C2 reusa el patrón (`createObjectURL` + click + `revokeObjectURL`) |
+| Alta de equipo | `app/pages/devices.vue:42` (alta) | C3: «Crear modelo» / «Pedí al administrador…» |
+| Superadmin en el front | `fichas.vue:519-522` · `app/layouts/default.vue:236-239` | C3 copia el cálculo en `devices.vue` (hoy no lo tiene) |
+
+## 3 · Diff por bloque
+
+### C1a · Backend Qc2
+**`app/api/services/autor.js`** (nuevo, `module.exports`):
+```js
+// spec_documentacion_fichas_f2c C1a (Qc2 · Dc1) — autor de un cambio como snapshot { by, byName }.
+// El token solo trae _id y email (users.js:50): el nombre se resuelve acá y se guarda con el cambio.
+async function autor(req) → { by: String(req.userData._id), byName: user.name || user.email || 'usuario' }
+```
+(User por `findById(...).select('name email').lean()`; si falla, `byName: 'usuario'`.)
+
+**`app/api/models/equipment_model.js`** — campos nuevos: `createdBy`, `createdByName`, `updatedBy`, `updatedByName` (String).
+
+**`app/api/routes/equipmentmodels.js`**
+- PUT (`:45-77`): `updatedBy/Name` siempre; `createdBy/Name` en el alta; en el reemplazo se **conservan** los del previo (igual que `createdAt`, Franco 2026-11-25).
+- `:68` → `409 { code: 'MODEL_SHEET_LOCKED', devices: n, from: prev.deviceType, to: m.deviceType, error }`.
+- `:83` → `409 { code: 'MODEL_IN_USE', devices: n, error }`.
+- `:85` → `409 { code: 'MODEL_COVERED', docs: d, deletedDocs: dd, error }` (cuenta borrados, Dc4).
+- El texto `error` se conserva para clientes por API; la UI no lo muestra.
+
+**`app/api/models/equipment_doc.js`** — campos nuevos:
+```js
+  deletedAt: { type: Number }, deletedBy: { type: String }, deletedByName: { type: String },   // borrado lógico (respuesta 2)
+  uploadedByName: { type: String },
+  history: { type: [{ _id: false, at: Number, by: String, byName: String,
+    action: { type: String, enum: ['alta', 'edicion', 'estado', 'borrado', 'restaurado'] },
+    from: String, to: String, prev: Schema.Types.Mixed }], default: [] },   // Dc2, append-only
+```
+El índice único por contenido (`uniq_sha256`) **no cambia**: incluye a los borrados, y eso habilita `DOC_DELETED`.
+
+**`app/api/routes/equipmentdocs.js`**
+| Ruta | Cambio |
+|---|---|
+| `GET /equipmentdocs` (`:138`) | Por defecto `deletedAt` ausente. `?deleted=1` → solo borrados, **solo superadmin** (403 si no). |
+| `GET /equipmentdocs/:id/file` (`:151`) | Borrado → 404 (Dc6). |
+| `POST /equipmentdocs` (`:167-192`) | `uploadedByName` + `history: [{ action: 'alta', to: 'borrador' }]`. En E11000 (`:181`): si el existente está borrado → `409 { code: 'DOC_DELETED', existingId, title }`; si no → `409 { code: 'DOC_DUPLICATE', existingId, title }`. El 413 (`:172`) suma `code: 'DOC_TOO_LARGE', maxMb: DOC_MAX_MB`; el formato que no coincide suma `code: 'DOC_BAD_FORMAT'`. |
+| `PUT /equipmentdocs/:id` (`:195`) | Borrado → `409 { code: 'DOC_DELETED' }`. Entrada `edicion` con `prev` = valores anteriores **solo de los campos que cambiaron**. Si no cambió nada, no hay entrada. |
+| `PUT /equipmentdocs/:id/status` (`:217`) | Borrado → `409 { code: 'DOC_DELETED' }`. Entrada `estado` con `from`/`to` en **todas** las transiciones (incluidos rechazo y despublicar). `reviewedBy/At` y `publishedBy/At` (`:227-228`) se mantienen. Transición inválida → `code: 'DOC_BAD_TRANSITION'`. |
+| `DELETE /equipmentdocs/:id` (`:236`) | **Lógico:** publicado → `409 { code: 'DOC_PUBLISHED' }`; ya borrado → `409 { code: 'DOC_DELETED' }`; si no, `deletedAt/By/ByName` + entrada `borrado`. **No** se borra el archivo de GridFS ni los metadatos. |
+| `PUT /equipmentdocs/:id/restore` (nueva) | Solo superadmin. No borrado → `409 { code: 'DOC_NOT_DELETED' }`. Revalida la cobertura con `validateDoc` (400 si ya no es válida). Quita `deletedAt/By/ByName`, entrada `restaurado`; el estado vuelve al que tenía (borrador o revisado: un publicado no se puede borrar). |
+
+**`app/api/services/docStatus.js:38`** — la consulta suma `deletedAt: { $exists: false }`: un borrado no cuenta (respuesta 2).
+
+### C1 · Fichas › Documentación › Modelos
+**`app/pages/fichas.vue`**
+- Fila de la tabla (`:55-81`): botón nuevo **«Documentación»** (ícono de libro), visible para todos, junto a Controladoras (`:60`).
+- Ventana nueva después de `:415`, título «Documentación · ‹fabricante› ‹modelo›», `width="900px"`, que contiene `<documentacion-ficha :sheet :is-superadmin>` (patrón `:407-415`).
+**`app/components/fichas/DocumentacionFicha.vue`** (nuevo): `el-tabs` con la pestaña **Modelos** → `<equipment-models>`. C2 agrega Manuales. Import de `Tabs`/`TabPane` como `admin/index.vue:330`, `:345-346`. Cada vez que cambia algo en una pestaña, la otra recarga (modelos ↔ estado de documentación).
+**`app/components/fichas/EquipmentModels.vue`** (nuevo, molde `ControllerProfiles.vue`):
+- Lista: por modelo, nombre (`model`), fabricante, **estado de documentación** (pendiente / incompleta / completa, con los colores de severidad) y **qué falta en palabras de operador**: `especificaciones` → «hoja de datos»; `manual de controladora` → «manual de la controladora»; `controladora del modelo` → «elegir las controladoras que admite»; `partes` → «manual de partes»; `modelo3d` → «modelo 3D». También cantidad de equipos y controladoras admitidas **por nombre**, más «creado por ‹nombre› · ‹fecha›» y «modificado por ‹nombre› · ‹fecha›».
+- Vacío: «Esta ficha todavía no tiene modelos: sus equipos quedan con documentación pendiente.»
+- Superadmin: «+ Nuevo modelo», «Editar», «Borrar» (con confirmación). Los demás: solo lectura.
+- Errores al borrar, por `code`: `MODEL_IN_USE` → «Este modelo está asignado a N equipo(s): cambiales el modelo antes de borrarlo.» `MODEL_COVERED` → «N manual(es) cubren este modelo (M en la papelera): sacalo de su cobertura antes de borrarlo.» `MODEL_SHEET_LOCKED` → «Este modelo está asignado a N equipo(s) de ‹nombre de la ficha›: no se puede pasar a ‹nombre de la ficha›.» El nombre de la ficha sale de la lista de fichas, nunca el `deviceType`.
+**`app/components/fichas/ModelForm.vue`** (nuevo, reusable por C3):
+- Props: `sheet`, `isSuperadmin`, `model` (`null` = nuevo). Emite `saved(model)` y `cancel`.
+- Campos: Fabricante · Modelo (como figura en la placa) · «Cómo lo informa la controladora» (alias, opcional, separados por coma) · **Controladoras que admite** (casillas por nombre, desde `GET /controllerprofiles?deviceType=`). Si la ficha no lleva controladora (`requiresController === false`, con «ausente = true» del hallazgo B1), se ocultan las casillas y se muestra «Este tipo de equipo no lleva controladora». · Notas.
+- `modelId` generado (Dc5): `slug(fabricante + '-' + modelo)`; si `GET /equipmentmodels/:id` existe y es otro modelo, sufijo `-2`, `-3`…; en edición no cambia.
+- Guardar: `PUT /equipmentmodels/:modelId`. Errores 400 de validación se muestran con texto propio («Falta el modelo», «Elegí al menos una controladora o dejala vacía»…), no el del servidor.
+
+### C2 · Fichas › Documentación › Manuales
+**`app/components/fichas/DocumentacionFicha.vue`** — segunda pestaña **Manuales** → `<equipment-docs>`.
+**`app/components/fichas/EquipmentDocs.vue`** (nuevo):
+- **Subir (superadmin):** botón «+ Subir manual» abre el formulario:
+  - Tipo: Hoja de datos · Manual de la controladora · Manual de servicio · Manual de partes · Modelo 3D · Referencia (→ `especificaciones` · `controladora` · `servicio` · `partes` · `modelo3d` · `referencia`).
+  - Archivo: `<input type="file">` oculto + botón (patrón `fichas.vue:12-22`), `accept` según el tipo (`.pdf`; Modelo 3D `.glb,.ifc`). El formato se deduce de la extensión.
+  - Título (por defecto, el nombre del archivo sin extensión) · Código del documento · Edición · Idioma (Español / Inglés / Otro) · Origen.
+  - **Cubre:** casillas de modelos (por nombre) y de controladoras (por nombre), visibles según el tipo. Se validan en la UI las mismas reglas que en el servidor (B3b): especificaciones, partes y modelo 3D → al menos un modelo; controladora y servicio → al menos una controladora; referencia → al menos uno de los dos.
+  - Envío: `FormData` con `meta` (JSON) **antes** de `file`, `$axios.post('/equipmentdocs', fd, { headers: { token }, onUploadProgress })`, sin fijar `Content-Type`. Barra de progreso.
+  - Errores por `code`: `DOC_DUPLICATE` → «Ese archivo ya está cargado como «‹título›».» `DOC_DELETED` → «Ese archivo está en la papelera como «‹título›».» + botón **Restaurar**. `DOC_TOO_LARGE` → «El archivo supera el máximo permitido (‹maxMb› MB).» `DOC_BAD_FORMAT` → «El archivo no es un ‹PDF / modelo 3D› válido.» Cualquier otro → «No se pudo subir el manual. Revisá los datos e intentá de nuevo.»
+- **Lista:** agrupada por estado (Publicados · Revisados · Borradores). Por documento: título, tipo (en palabras), código / edición / idioma, páginas, tamaño en MB, **qué cubre por nombre**, «subido por ‹nombre› · ‹fecha›» y el último cambio del historial.
+- **Acciones:**
+  - Todos: **Descargar**, con `$axios.get('/equipmentdocs/:id/file', { headers, responseType: 'blob' })` + patrón `AlarmTrendChart.vue:402-414`; nombre = el del archivo original.
+  - Superadmin, según la transición permitida: «Marcar revisado» (borrador → revisado) · «Publicar» (revisado → publicado) · «Volver a borrador» (revisado → borrador) · «Despublicar» (publicado → revisado).
+  - Superadmin: «Editar» (título, código, edición, idioma, origen, cobertura) y «Borrar» (no si está publicado: «Despublicalo antes de borrarlo»).
+  - Todos: **«Historial»** desplegable: «‹fecha› · ‹nombre› · subió / editó (‹campo›: ‹antes› → ‹después›) / pasó de ‹estado› a ‹estado› / borró / restauró». Los nombres de campo se traducen.
+- **Papelera (Dc3):** interruptor «Mostrar papelera» (solo superadmin) → lista de borrados con «Restaurar».
+- Usuario no superadmin: lista + Descargar + Historial; sin formulario ni botones de escritura.
+
+### C3 · «Crear modelo» dentro del alta
+**`app/pages/devices.vue`**
+- `computed.isSuperadmin`, copia de `fichas.vue:519-522`.
+- Alta, campo Modelo (`:42`), cuando la ficha elegida no tiene modelos:
+  - Superadmin → botón **«Crear modelo»** que abre una ventana con `<model-form :sheet :is-superadmin="true" :model="null">`. Al `saved(model)`: recargar los modelos de la ficha y dejar elegido el nuevo. La ficha pasa a tener modelos: desde ahí el modelo es obligatorio (Q1).
+  - No superadmin → igual que hoy (desplegable deshabilitado «Sin modelo · documentación pendiente») + texto **«Pedí al administrador que cree el modelo.»** (respuesta 1).
+- El modal de parámetros (`:303`) no cambia.
+
+## 4 · Campos que entran / salen / mutan
+| Campo | Entra | Dónde |
+|---|---|---|
+| `equipmentmodels.createdBy/ByName`, `updatedBy/ByName` | C1a | `equipment_model.js` |
+| `equipmentdocs.deletedAt/By/ByName`, `uploadedByName`, `history[]` | C1a | `equipment_doc.js` |
+| `code` (+ conteos / `maxMb` / `existingId`) en respuestas 4xx | C1a | `equipmentmodels.js`, `equipmentdocs.js` |
+| Ruta `PUT /equipmentdocs/:id/restore`, filtro `?deleted=1` | C1a | `equipmentdocs.js` |
+Nada sale. Los documentos y modelos existentes (hoy 0 en producción) no necesitan migración: los campos nuevos son opcionales y `history` arranca vacío.
+
+## 5 · Casos raros — ENUMERADOS
+| # | Caso | Comportamiento |
+|---|---|---|
+| 1 | Re-subir un archivo borrado | 409 `DOC_DELETED` → la UI ofrece Restaurar. |
+| 2 | Re-subir un archivo vigente | 409 `DOC_DUPLICATE` con su título. |
+| 3 | Borrar un publicado | 409 `DOC_PUBLISHED`; la UI no muestra «Borrar» en publicados. |
+| 4 | Borrar dos veces / editar o cambiar estado de un borrado | 409 `DOC_DELETED`. |
+| 5 | Restaurar un no borrado | 409 `DOC_NOT_DELETED`. |
+| 6 | Restaurar con cobertura que ya no es válida | 400 (no puede pasar por Dc4, pero se revalida igual). |
+| 7 | Documento borrado que cubría el único manual obligatorio | El estado del modelo vuelve a «pendiente» (`docStatus` lo excluye). |
+| 8 | Descargar un borrado | 404 (Dc6). |
+| 9 | No superadmin pide `?deleted=1` | 403. |
+| 10 | Borrar un modelo cubierto solo por documentos en la papelera | 409 `MODEL_COVERED` con `docs: 0`, `deletedDocs: N`: la UI dice «N en la papelera». |
+| 11 | Dos modelos con el mismo fabricante + modelo | El segundo recibe sufijo `-2` en el ID (Dc5); en la UI se distinguen por nombre y notas. |
+| 12 | Editar un modelo | El ID no cambia; `createdBy/At` se conservan. |
+| 13 | Usuario borrado después de escribir | El historial muestra el `byName` guardado (Dc1). |
+| 14 | Edición sin cambios reales | No agrega entrada al historial. |
+| 15 | «Crear modelo» en el alta por un no superadmin | No aparece el botón; se muestra «Pedí al administrador que cree el modelo.» |
+| 16 | Ficha sin controladora en ModelForm | Sin casillas de controladoras; el servidor igual rechaza perfiles (B2 regla 5). |
+| 17 | Archivo de más de `DOC_MAX_MB` | 413 `DOC_TOO_LARGE` con `maxMb`. |
+
+## 6 · Path real del consumidor (DEC-PROC-5)
+- Modelos: `findOneAndReplace(..., { runValidators: true })` (`equipmentmodels.js`), como hoy.
+- Documentos: alta por `EquipmentDoc.create`; edición, estados, borrado y restauración por `.save()` del documento (el historial se agrega con `doc.history.push`).
+- Las pruebas se hacen **por la API real y por la UI en P2**, nunca escribiendo en Mongo a mano.
+
+## 7 · Cómo se prueba (P2; solo se reinicia `node-p2` salvo el rebuild de Nuxt)
+Datos de prueba con prefijo `zz-prueba`, borrados al final y verificados en Mongo de P2.
+- **C1a (API):**
+  - Alta de modelo → `createdByName` = nombre del superadmin de P2; editar → `updatedByName` cambia, `createdBy/At` no.
+  - Los cuatro 409 de modelos con su `code` y conteos.
+  - Documento: alta → historial `[alta]`; revisado → borrador → revisado → publicado → revisado: **5 entradas `estado`** con `from`/`to`; editar título → entrada `edicion` con `prev.title`; editar sin cambios → sin entrada.
+  - Borrar → `deletedAt` + entrada `borrado`; el archivo sigue en `manuals.files` (conteo igual); no aparece en `GET`; sí aparece en `?deleted=1` como superadmin; 403 para el usuario `noc` de P2.
+  - Re-subir el mismo archivo → 409 `DOC_DELETED`; restaurar → vuelve con su estado y entrada `restaurado`.
+  - `docStatus`: un modelo `completa` pasa a `pendiente` al borrar su hoja de datos y vuelve a `completa` al restaurarla.
+  - Descarga de un borrado → 404.
+  - 413 con `DOC_MAX_MB` por defecto (archivo sintético de 101 MB en `/tmp`, GridFS en 0 después).
+- **C1 / C2 (UI, revisión visual de Franco en P2):** botón «Documentación» → pestañas; alta, edición y borrado de modelos con los textos de error; subida con progreso, duplicado y papelera; transiciones; historial; descarga (sha256 del archivo bajado = original); vista de un no superadmin sin botones de escritura. **Revisar que ningún texto muestre IDs ni términos internos.**
+- **C3 (UI):** como superadmin, ficha sin modelos → «Crear modelo» → el modelo queda elegido y el alta sale con él. Como no superadmin → texto «Pedí al administrador que cree el modelo».
+- **Regresión:** tests de qa (`reliability.itest.js`, `ruleQuality.itest.js`, `reliability.test.js`); páginas `/devices` y `/fichas` en 200 en producción y P2 después de cada rebuild; conteos de producción iguales.
+
+## 8 · C4 · Carga real del C33D5 (solo enunciado; spec y compuerta propias)
+Orden previsto, cada paso con OK de Franco:
+1. Borrar el equipo de prueba `TEST` (`zq9hU7nI`, sitio cr0002) (respuesta 4).
+2. Crear el modelo `cummins-c33d5` en la ficha `cummins-pcc`, con la controladora `cummins-pcc1302` admitida.
+3. Subir los manuales: partes 0961-0218, servicio / controladora A040D969, manual de aplicación (referencia), el `.glb` propio y la hoja de datos DS93-CPGK (especificaciones, cuando Franco la descargue). Revisar y publicar.
+4. Asignar el modelo a `CR00061-CUMMINS` (`Z5tKK1rN`) con su número de serie si se conoce.
+5. Si se re-siembra el simulador: `SIM_MODEL_CUMMINS=cummins-c33d5` (B7).
+Sin la hoja de datos, `cummins-c33d5` queda **«pendiente»** (§0.2). Desde el paso 2, el alta de equipos `cummins-pcc` exige modelo (Q1).
+
+## 9 · Disenso registrado
+| Posición A | Posición B | Evidencia que las distinguiría | Estado |
+|---|---|---|---|
+| Papelera visible por interruptor (Dc3) | Solo alcanzable por el 409 al re-subir | Uso real: ¿se borra por error a menudo? | Propuesta Dc3, a firmar |
+| `MODEL_COVERED` cuenta borrados (Dc4) | Ignorar borrados y revalidar al restaurar | — | Propuesta Dc4, a firmar |
+
+## 10 · IDs reservados
+Ninguno. Si la firma necesita fila propia en el corpus, el número lo asigna el script de registro con el mayor DEC-REF usado en el repo + 1 (hoy 153).
+
+## 11 · Reversión
+Cada bloque es un commit; `git revert` en orden inverso. Los campos nuevos son opcionales: el código revertido los ignora. Los documentos borrados lógicamente quedan como documentos normales si se revierte C1a (aparecerían de nuevo en la lista); antes de revertir C1a en producción, revisar si hay borrados.
+
+## 12 · Orden de commits (un tema por commit)
+| # | Bloque | Mensaje propuesto |
+|---|---|---|
+| 0 | spec | `Spec F2c: documentación de fichas (modelos y manuales en la UI)` |
+| 1 | C1a | `Modelos y manuales: autor, historial, papelera y códigos de error` |
+| 2 | C1 | `Fichas: pestaña Modelos en Documentación` |
+| 3 | C2 | `Fichas: pestaña Manuales (subir, estados, descarga, papelera)` |
+| 4 | C3 | `Alta de equipo: crear el modelo desde el alta` |
+| — | C4 | Spec y commits propios. |
