@@ -1,4 +1,24 @@
-# SPEC — F2b · Modelos de equipo y documentos del fabricante · 2026-11-25 · A FIRMAR
+# SPEC — F2b · Modelos de equipo y documentos del fabricante · 2026-11-25 · CERRADA 2026-11-26 (B1–B7)
+
+> **Estado: CERRADA (2026-11-26).** Los 7 bloques están implementados, probados (B1, B2 contra la API de
+> producción con datos `zz-prueba`; B3b–B6 en P2; B7 sin red ni base) y activos en producción.
+> **Ya se puede cargar el primer modelo real (`cummins-c33d5`) cuando Franco lo decida:** la condición del
+> primer modelo (§1) se cumple con B7 commiteado. Al cargarlo, el seed del simulador necesita
+> `SIM_MODEL_CUMMINS=cummins-c33d5` (B7) y el alta de equipos `cummins-pcc` pasa a exigir modelo (Q1).
+>
+> | Bloque | Commit | Mensaje |
+> |---|---|---|
+> | spec | `9311289` · `8dcf371` | Spec F2b + adenda §12 · bloque B7 y condición del primer modelo |
+> | B1 | `f159dfe` | Fichas: indicar si el tipo de equipo tiene controladora |
+> | B2 | `4be28aa` | Modelos de equipo: colección y API (ficha → modelo → controladora) |
+> | B3a | `e639033` | Dependencia: busboy 1.6.0 para subir manuales por streaming |
+> | B3b | `7c784ed` | Documentos del fabricante: colección, GridFS y API de carga |
+> | H3 | `697790a` | API: no imprimir la URI de Mongo con credenciales al arrancar |
+> | B4 | `8084296` | Documentación del modelo: estado calculado (pendiente / incompleta / completa) |
+> | B5 | `b3829d5` | Equipo: modelo y número de serie con unicidad por modelo |
+> | B6 | `454c084` | Alta de equipo: elegir ficha y modelo; el template se resuelve solo |
+> | B7 | `5ccfcba` | Simulador: el seed manda equipmentModelId cuando la ficha tiene modelos |
+> | docs | `cbb30ea` · `9f184ff` · `85a15c6` · `d7406e9` · `155bfc9` | Hallazgo B1 · deuda H1–H3 · H4 · H5–H6 · textos de B6 |
 
 **Decisión que implementa:** DEC-REF-152 (Qa8, Qa9 parcial, Qa11, Qa12) + respuestas P1–P6 de Franco
 (`spec_analisis_equipos.md §12`). Rama: `feature/analisis-equipos`.
@@ -501,6 +521,8 @@ B3a: busboy se instala con `npm install` dentro del contenedor `node`; el commit
 | H4 | **El log de `node` en producción no tiene rotación y escribe una línea por dato guardado.** Cada `POST /api/saver-webhook` deja el bloque `Data created successfully: {…}` (7 líneas) + la línea de morgan. Medido 2026-11-25 23:29–23:38 UTC: **20 000 líneas en 8 min 20 s ≈ 40 líneas/s, ≈ 1,2 KB/s de texto ≈ 100 MB/día de texto** (en disco más, por el envoltorio JSON de cada línea). Volumen total acumulado (medido 2026-11-25 con `docker logs node | wc -c`, 174 s): **≈ 381 MB de texto** desde que se creó el contenedor `node` (2026-10-16); en disco es más, por el envoltorio JSON de cada línea (no medido: el archivo está dentro de la VM de Docker Desktop). El total es menor que ritmo actual × días: el ritmo de hoy no es el promedio del período. `docker_compose_production.yml` **no** define `logging` para `node` (solo `mongo`: `driver: "none"`, `:41-42`), ni `wanomi-edge`, `emqx`, `wanomi-qa`, `wanomi-sim`: usan `json-file` **sin `max-size` ni `max-file`** (`docker inspect`: `LogConfig.Config = {}`). P2 sí lo tiene (`node-p2`: `max-size: 10m`, `max-file: 3`). No hay `/etc/docker/daemon.json`. | `docker inspect` de cada contenedor; ritmo con `docker logs -t --tail 20000 node`. El archivo vive dentro de la VM de Docker Desktop: no se pudo leer su tamaño en disco desde WSL. | Abierto. **Riesgo para la microSD del Hub** (llenado y desgaste). Va con la instalación del Hub. **Solución propuesta:** (1) copiar a producción y al Hub la rotación que ya usa P2 (`logging: { driver: json-file, options: { max-size: 10m, max-file: 3 } }`) en todos los servicios con log; (2) reducir el log por dato del `saver-webhook` (`Data created successfully` + línea de morgan por cada dato). |
 | H5 | **P2 no crea reglas de guardado.** El recurso saver de `emqx-p2` está caído (`[EMQX] saver resource not alive yet`, reintentos sin fin en el log de `node-p2`); `createSaverRule` falla sin loguear y `saverrules` de P2 queda en 0 (prod: 16). Mismo síntoma que **BACKLOG-OPS-1** (recursos EMQX con `is_alive=false`, `docs/runbook_emqx_saver.md`). | Prueba de B5 (2026-11-26): 4 altas exitosas, `saverrules` P2 = 0 antes y después. | Abierto. **Consecuencia:** la prueba «un 409 no deja `saverrules` huérfanas» de B5 queda cubierta por el **orden del código** (`devices.js:163` responde el rechazo antes de `createSaverRule` en `:185`; el respaldo por E11000 borra la regla en `:191`), no por conteo (decisión Franco 2026-11-26). |
 | H6 | **`deleteSaverRule` falla con `Cannot read property 'emqxRuleId' of null`** al borrar un equipo que no tiene regla de guardado. Código previo a F2b. | Log de `node-p2` durante la limpieza de B5. | Abierto; no se corrige ahora. |
+| H7 | **La contraseña del equipo se guarda en texto plano** en `devices.password` (`app/api/routes/devices.js:181`, `newDevice.password = plainPassword`) **y la tabla de Devices la muestra en una columna** (`app/pages/devices.vue:103`, `<el-table-column prop="password" label="Password">`). Código previo a F2b; el simulador depende de eso (`tools/device_simulator/seed.js:4-9`). | Lectura de código (2026-11-26). | Abierto; no se corrige ahora. |
+| H8 | **El frontend de P2 llama a su API por la IP de LAN** (`192.168.1.186:3101`) en lugar de `localhost`: `AXIOS_BASE_URL` de `p2/app.env` apunta a esa IP (también `MQTT_HOST`), y `app/nuxt.config.js:81,88` la toma como `baseURL`. Si cambia la IP de la PC, P2 deja de funcionar. | Comparación en `p2/app.env` sin imprimir el resto de los valores. | Abierto. |
 
 **Pendiente para la instalación del Hub (decisión Franco 2026-11-25, no se hace ahora):**
 - Rotar `MONGO_PASSWORD` (cierra lo que H3 ya dejó escrito en logs).
