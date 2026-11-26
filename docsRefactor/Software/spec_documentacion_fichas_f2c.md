@@ -43,6 +43,7 @@ modelo 3D presentes, `:26-27`).
 | Dc4 | **Firmada la ALTERNATIVA.** Los documentos en la papelera **no cuentan** en el 409 al borrar un modelo (`MODEL_COVERED` cuenta solo los vigentes). **Al restaurar** un documento se **revalida su cobertura**: se quitan los modelos y controladoras que ya no existen, con una entrada en el historial que dice cuáles se quitaron. Si no le queda ningún modelo cubierto, **se restaura igual** y la UI avisa **«Este manual no cubre ningún modelo: editá su cobertura»**. | Franco: si contaran, el modelo no se podría borrar nunca, porque un manual en la papelera no se puede editar. |
 | Dc5 | El ID técnico del modelo (`modelId`) **se genera solo** desde fabricante + modelo (minúsculas, guiones) y **nunca se muestra**; **si el ID generado ya existe, se le agrega un sufijo** (`-2`, `-3`…). **Firmada.** | Regla de UI. `ID_RE` de `equipmentmodels.js:12` se sigue cumpliendo. |
 | Dc6 | Un documento borrado **no se descarga** (404) hasta restaurarlo. **Firmada.** | Coherente con «se oculta de la lista». |
+| Dc7 | **Quien no es superadmin ve solo manuales PUBLICADOS.** `GET /equipmentdocs` filtra `status: publicado` si el usuario no es superadmin y devuelve `unpublished` (cuántos vigentes hay sin publicar, sin listarlos); `GET /equipmentdocs/:id/file` da 404 para no publicados si no es superadmin. La UI muestra «Hay manuales en revisión.» cuando `unpublished > 0`. **Firmada** (Franco, 2026-11-26, revisión de C2). | Qa3: lo extraído o cargado queda en borrador y requiere revisión humana antes de publicarse; hasta entonces no es información para el operador. |
 
 ## 1 · Presupuesto (bloques ≤ 6 archivos)
 | Bloque | Concern | Tipo | Archivos (LISTA CERRADA) | n |
@@ -206,6 +207,7 @@ Datos de prueba con prefijo `zz-prueba`, borrados al final y verificados en Mong
   - `docStatus`: un modelo `completa` pasa a `pendiente` al borrar su hoja de datos y vuelve a `completa` al restaurarla.
   - Descarga de un borrado → 404.
   - 413 con `DOC_MAX_MB` por defecto (archivo sintético de 101 MB en `/tmp`, GridFS en 0 después).
+- **Dc7 (API):** un usuario no superadmin recibe solo publicados y el conteo `unpublished`; la descarga de un borrador o revisado le da 404 y la de un publicado, 200; el superadmin sigue viendo todo.
 - **C1 / C2 (UI, revisión visual de Franco en P2):** botón «Documentación» → pestañas; alta, edición y borrado de modelos con los textos de error; subida con progreso, duplicado y papelera; transiciones; historial; descarga (sha256 del archivo bajado = original); vista de un no superadmin sin botones de escritura. **Revisar que ningún texto muestre IDs ni términos internos.**
 - **C3 (UI):** como superadmin, ficha sin modelos → «Crear modelo» → el modelo queda elegido y el alta sale con él. Como no superadmin → texto «Pedí al administrador que cree el modelo».
 - **Regresión:** tests de qa (`reliability.itest.js`, `ruleQuality.itest.js`, `reliability.test.js`); páginas `/devices` y `/fichas` en 200 en producción y P2 después de cada rebuild; conteos de producción iguales.
