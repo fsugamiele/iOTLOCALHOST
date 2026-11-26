@@ -409,7 +409,7 @@
 
     <!-- spec_perfiles_controladora — CONTROLADORAS de la ficha (modelos concretos). -->
     <el-dialog
-      :title="ctrlSheet ? `Controladoras · ${ctrlSheet.manufacturer || ''} ${ctrlSheet.model || ''} (${ctrlSheet.deviceType})` : ''"
+      :title="ctrlSheet ? `Controladoras · ${[ctrlSheet.manufacturer, ctrlSheet.model].filter(Boolean).join(' ') || 'ficha'}` : ''"
       :visible.sync="ctrlModal"
       width="860px"
       append-to-body
