@@ -20,24 +20,39 @@
             ></base-input>
           </div>
 
+          <!-- spec_modelos_documentos_equipo B6 (P1 · Q1) — el alta elige ficha → modelo; el template sale
+               solo del deviceType de la ficha (desplegable solo si hay más de uno). El backend sigue tomando
+               el deviceType del template (DEC-REF-91/92). -->
           <div class="col-6">
-            <slot name="label">
-              <label>Template</label>
-            </slot>
-            <el-select
-              v-model="selectedIndexTemplate"
-              placeholder="Elegir template"
-              class="select-primary"
-              style="width:100%"
-            >
-              <el-option
-                v-for="(template, index) in templates"
-                :key="template._id"
-                class="text-dark"
-                :value="index"
-                :label="template.deviceType ? template.name + ' (' + template.deviceType + ')' : template.name"
-              ></el-option>
+            <label>Ficha (tipo de equipo)</label>
+            <el-select v-model="altaFicha" placeholder="Elegir ficha" class="select-primary" style="width:100%">
+              <el-option v-for="s in sheets" :key="s.deviceType" class="text-dark" :value="s.deviceType"
+                :label="[s.manufacturer, s.model].filter(Boolean).join(' ') + ' (' + s.deviceType + ')'"></el-option>
             </el-select>
+          </div>
+        </div>
+        <div class="row" v-if="altaFicha">
+          <div class="col-6">
+            <label>Modelo</label>
+            <!-- Q1: ficha con modelos → obligatorio, sin opción vacía. Sin modelos → transitorio hasta F2c («Crear modelo»). -->
+            <el-select v-if="altaModels.length" v-model="altaModelo" placeholder="Elegir modelo" class="select-primary" style="width:100%">
+              <el-option v-for="m in altaModels" :key="m.modelId" class="text-dark" :value="m.modelId"
+                :label="m.model + (m.docStatus ? ' · documentación ' + m.docStatus.status : '')"></el-option>
+            </el-select>
+            <el-select v-else value="" disabled class="select-primary" style="width:100%" placeholder="Sin modelo · documentación pendiente"></el-select>
+          </div>
+          <div class="col-6">
+            <base-input label="N° de serie (opcional)" v-model="altaSerie" :disabled="!altaModelo"
+              :placeholder="altaModelo ? 'Como figura en la placa' : 'Elegí un modelo primero'"></base-input>
+          </div>
+          <div class="col-12" v-if="templatesDeFicha.length > 1">
+            <label>Template</label>
+            <el-select v-model="selectedIndexTemplate" placeholder="Elegir template" class="select-primary" style="width:100%">
+              <el-option v-for="t in templatesDeFicha" :key="t.tpl._id" class="text-dark" :value="t.index" :label="t.tpl.name"></el-option>
+            </el-select>
+          </div>
+          <div class="col-12" v-else-if="!templatesDeFicha.length">
+            <small class="text-warning">La ficha {{ altaFicha }} no tiene un template visible para tu usuario: creá uno en Templates.</small>
           </div>
         </div>
 
@@ -280,6 +295,21 @@
           24 V los umbrales de la ficha (definidos para 12 V) se escalan ×2. Campo vacío = se usa el valor
           por defecto de la ficha.
         </p>
+        <!-- spec_modelos_documentos_equipo B6 — modelo y serie del equipo instalado (PUT /device/identity). -->
+        <div class="row">
+          <div class="col-6 form-group">
+            <label>Modelo</label>
+            <select v-model="refForm.equipmentModelId" class="form-control">
+              <option v-if="!refModelos.length" value="">Sin modelo · documentación pendiente</option>
+              <option v-for="m in refModelos" :key="m.modelId" :value="m.modelId">{{ m.model }}</option>
+            </select>
+            <small v-if="avisoControladora" class="text-warning">{{ avisoControladora }}</small>
+          </div>
+          <div class="col-6 form-group">
+            <label>N° de serie</label>
+            <base-input v-model="refForm.serialNumber" :disabled="!refForm.equipmentModelId" placeholder="opcional" />
+          </div>
+        </div>
         <div class="row">
           <div class="col-6 form-group">
             <label>Tensión nominal de batería de arranque</label>
@@ -309,7 +339,7 @@
           <label>Controladora</label>
           <select v-model="refForm.profileId" class="form-control" @change="cargarPerfil(refForm.profileId)">
             <option value="">Sin perfil (umbrales genéricos de la ficha)</option>
-            <option v-for="p in perfiles" :key="p.profileId" :value="p.profileId">{{ p.manufacturer }} {{ p.model }}</option>
+            <option v-for="p in perfilesDelModelo" :key="p.profileId" :value="p.profileId">{{ p.manufacturer }} {{ p.model }}</option>
           </select>
           <small v-if="!perfiles.length" class="text-muted">No hay perfiles cargados para este tipo de equipo.</small>
         </div>
@@ -406,6 +436,8 @@ export default {
     return {
       templates: [],
       selectedIndexTemplate: null,
+      // spec_modelos_documentos_equipo B6 — alta ficha → modelo → template
+      sheets: [], altaFicha: "", altaModels: [], altaModelo: "", altaSerie: "",
       creating: false,
       newDevice: {
         name: "",
@@ -432,7 +464,8 @@ export default {
       // spec_cascada_ficha C3 — parámetros de instalación
       refModal: false,
       refDevice: null,
-      refForm: { battery_nominal_v: "", rated_kw: "", profileId: "", limites: [] },
+      refForm: { battery_nominal_v: "", rated_kw: "", profileId: "", limites: [], equipmentModelId: "", serialNumber: "" },
+      refModelos: [],
       perfiles: [],
       perfil: null,
       refLoading: false
@@ -440,6 +473,7 @@ export default {
   },
   mounted() {
     this.getTemplates();
+    this.getSheets();
     this.getSites();
   },
   // keep-alive (layouts/default.vue): al VOLVER a esta pestaña no corre mounted();
@@ -449,6 +483,7 @@ export default {
     if (!this._kaSeen) { this._kaSeen = true; return; }
     this.$store.dispatch("getDevices");
     this.getTemplates();
+    this.getSheets();
     this.getSites();
   },
   computed: {
@@ -457,8 +492,57 @@ export default {
       const k = this.refForm.rated_kw;
       return k === "" || k === null || Number(k) > 0;
     },
+    // B6 — templates del deviceType de la ficha elegida, con su índice en `templates` (lo usa createNewDevice).
+    templatesDeFicha() {
+      return this.templates.map((tpl, index) => ({ tpl, index })).filter((x) => x.tpl.deviceType === this.altaFicha);
+    },
+    // B6 — con modelo elegido y lista no vacía, solo las controladoras que el modelo admite (D1).
+    perfilesDelModelo() {
+      const m = this.refModelos.find((x) => x.modelId === this.refForm.equipmentModelId);
+      const ok = m && (m.controllerProfiles || []).length ? m.controllerProfiles : null;
+      return ok ? this.perfiles.filter((p) => ok.includes(p.profileId)) : this.perfiles;
+    },
+    // B6 — modelo elegido en el modal y aviso si no admite la controladora que el equipo tiene hoy.
+    modeloElegido() {
+      return this.refModelos.find((x) => x.modelId === this.refForm.equipmentModelId) || null;
+    },
+    avisoControladora() {
+      const actual = this.refDevice && this.refDevice.profileId;
+      const m = this.modeloElegido;
+      if (!actual || !m || !(m.controllerProfiles || []).length || m.controllerProfiles.includes(actual)) return "";
+      return `La controladora actual (${this.nombrePerfil(actual)}) no corresponde a este modelo: al guardar se te va a pedir quitarla.`;
+    },
+  },
+  watch: {
+    // B6 — al cambiar de ficha: modelos de esa ficha, limpiar modelo/serie y elegir el template si hay uno solo.
+    async altaFicha(dt) {
+      this.altaModelo = ""; this.altaSerie = ""; this.altaModels = []; this.selectedIndexTemplate = null;
+      if (!dt) return;
+      this.altaModels = await this.getModelos(dt);
+      if (this.templatesDeFicha.length === 1) this.selectedIndexTemplate = this.templatesDeFicha[0].index;
+    },
+    altaModelo(v) { if (!v) this.altaSerie = ""; },
   },
   methods: {
+
+    // ── spec_modelos_documentos_equipo B6 — fichas y modelos para el alta y el modal ──
+    async getSheets() {
+      try {
+        const r = await this.$axios.get("/equipmentsheet", { headers: { token: this.$store.state.auth.token } });
+        this.sheets = (r.data && r.data.data) || [];
+      } catch (e) { console.log("[Devices] getSheets error:", e); }
+    },
+    // B6 — nombre visible de una controladora (nunca el profileId): sale de la lista ya cargada en el modal.
+    nombrePerfil(pid) {
+      const p = this.perfiles.find((x) => x.profileId === pid);
+      return p ? [p.manufacturer, p.model].filter(Boolean).join(" ") : "otra controladora";
+    },
+    async getModelos(deviceType) {
+      try {
+        const r = await this.$axios.get(`/equipmentmodels?deviceType=${encodeURIComponent(deviceType || "")}`, { headers: { token: this.$store.state.auth.token } });
+        return (r.data && r.data.data) || [];
+      } catch (e) { return []; }
+    },
 
     // ── Bind device ↔ site (DEC-REF-97) ───────────────────────────
 
@@ -503,10 +587,13 @@ export default {
         profileId: device.profileId || "",
         batteryTech: device.batteryTech || "",
         limites: [],
+        equipmentModelId: device.equipmentModelId || "",
+        serialNumber: device.serialNumber || "",
       };
-      this.perfiles = []; this.perfil = null;
+      this.perfiles = []; this.perfil = null; this.refModelos = [];
       this.refModal = true;
       this.cargarPerfiles(device);
+      this.getModelos(device.deviceType).then((ms) => { this.refModelos = ms; });
     },
 
     // spec_perfiles_controladora (Qp6) — perfiles del tipo del equipo y límites del elegido.
@@ -547,10 +634,34 @@ export default {
       }
       const axiosHeaders = { headers: { token: this.$store.state.auth.token } };
       try {
+        // B6 — modelo/serie primero (PUT /device/identity); si la controladora asignada no es del modelo
+        // nuevo (409 PROFILE_MISMATCH) se pide confirmación y se reintenta con clearProfile.
+        const identCambio = (this.refForm.equipmentModelId || "") !== (this.refDevice.equipmentModelId || "")
+          || (this.refForm.serialNumber || "").trim() !== (this.refDevice.serialNumber || "");
+        if (identCambio) {
+          const body = { dId, equipmentModelId: this.refForm.equipmentModelId || null, serialNumber: (this.refForm.serialNumber || "").trim() || null };
+          try { await this.$axios.put("/device/identity", body, axiosHeaders); }
+          catch (err) {
+            const d = err.response && err.response.data;
+            if (!(d && d.code === "PROFILE_MISMATCH")) throw err;
+            // Texto armado en la UI con nombres visibles (no el error del servidor: trae IDs y términos internos).
+            const m = this.modeloElegido;
+            const quitada = this.refDevice.profileId;
+            const admite = ((m && m.controllerProfiles) || []).map((pid) => this.nombrePerfil(pid)).join(", ");
+            const texto = `La controladora asignada (${this.nombrePerfil(quitada)}) no corresponde al modelo ${m ? m.model : ""}, que admite ${admite}. ` +
+              "Si seguís, se quita la controladora del equipo junto con sus umbrales propios.";
+            try {
+              await MessageBox.confirm(texto, "La controladora no corresponde al modelo",
+                { confirmButtonText: "Quitar controladora y guardar", cancelButtonText: "Cancelar", type: "warning" });
+            } catch (e) { return; }
+            await this.$axios.put("/device/identity", { ...body, clearProfile: true }, axiosHeaders);
+            // Si en el modal ya se eligió una controladora admitida, se conserva (se asigna abajo con /device/profile).
+            if (this.refForm.profileId === quitada) { this.refForm.profileId = ""; this.refForm.limites = []; }
+            this.refDevice = { ...this.refDevice, profileId: undefined, limitOverrides: undefined };
+          }
+        }
         const res = await this.$axios.put("/device/refparams", { dId, refParams, batteryTech: this.refForm.batteryTech || null }, axiosHeaders);
         if (res.data.status == "success") {
-          const p = res.data.refParams || {};
-          const txt = Object.keys(p).length ? Object.entries(p).map(([k, v]) => `${k}=${v}`).join(", ") : "valores de la ficha";
           // spec_perfiles_controladora — controladora + umbrales propios del equipo.
           const limitOverrides = this.refForm.limites.filter((l) => l.propio !== "" && l.propio !== null && l.propio !== undefined)
             .map((l) => ({ variable: l.variable, kind: l.kind, op: l.op, value: Number(l.propio), source: "cargado por el instalador (configuración de la controladora del equipo)" }));
@@ -559,7 +670,18 @@ export default {
           if (cambioPerfil || limitOverrides.length || tenia) {
             await this.$axios.put("/device/profile", { dId, profileId: this.refForm.profileId || null, limitOverrides: limitOverrides.length ? limitOverrides : null }, axiosHeaders);
           }
-          this.$notify({ type: "success", icon: "tim-icons icon-check-2", message: `${dId}: parámetros de instalación — ${txt}${this.refForm.profileId ? " · controladora " + this.refForm.profileId : ""}` });
+          // B6 — aviso con el nombre del equipo (no el dId) y, si cambió la identidad o la controladora,
+          // el resumen en términos visibles: «GE: … — modelo C38D5 · serie 345 · sin controladora».
+          const ctrl = this.refForm.profileId ? "controladora " + this.nombrePerfil(this.refForm.profileId) : "sin controladora";
+          let resumen = "";
+          if (identCambio) {
+            const m = this.modeloElegido;
+            const serie = (this.refForm.serialNumber || "").trim();
+            resumen = ` — ${m ? "modelo " + m.model : "sin modelo"} · ${serie ? "serie " + serie : "sin serie"} · ${ctrl}`;
+          } else if (cambioPerfil) {
+            resumen = ` — ${ctrl}`;
+          }
+          this.$notify({ type: "success", icon: "tim-icons icon-check-2", message: `${this.refDevice.name}: parámetros de instalación guardados${resumen}` });
           this.refModal = false;
           this.devicesChanged();
         }
@@ -704,10 +826,11 @@ export default {
         this.$notify({ type: "warning", icon: "tim-icons icon-alert-circle-exc", message: "Falta el nombre del dispositivo" });
         return;
       }
-      if (this.selectedIndexTemplate == null) {
-        this.$notify({ type: "warning", icon: "tim-icons icon-alert-circle-exc", message: "Hay que elegir un template" });
-        return;
-      }
+      // B6 — ficha → modelo (Q1) → template.
+      if (!this.altaFicha) { this.$notify({ type: "warning", icon: "tim-icons icon-alert-circle-exc", message: "Elegí la ficha del equipo" }); return; }
+      if (!this.templatesDeFicha.length) { this.$notify({ type: "warning", icon: "tim-icons icon-alert-circle-exc", message: `La ficha ${this.altaFicha} no tiene un template visible para tu usuario: creá uno en Templates` }); return; }
+      if (this.selectedIndexTemplate == null) { this.$notify({ type: "warning", icon: "tim-icons icon-alert-circle-exc", message: "Elegí el template" }); return; }
+      if (this.altaModels.length && !this.altaModelo) { this.$notify({ type: "warning", icon: "tim-icons icon-alert-circle-exc", message: "Elegí el modelo del equipo" }); return; }
 
       this.newDevice.templateId = this.templates[this.selectedIndexTemplate]._id;
       this.newDevice.templateName = this.templates[this.selectedIndexTemplate].name;
@@ -724,6 +847,8 @@ export default {
           templateName: this.newDevice.templateName,
           // DEC-REF-110 — 'wanomi-sim' hace que el simulador lo tome; si no, device real.
           firmwareType: this.newDevice.simulated ? "wanomi-sim" : "wanomi",
+          ...(this.altaModelo ? { equipmentModelId: this.altaModelo } : {}),
+          ...(this.altaModelo && this.altaSerie.trim() ? { serialNumber: this.altaSerie.trim() } : {}),
         } }, axiosHeaders);
 
         if (res.data.status != "success") return;
@@ -746,9 +871,12 @@ export default {
         this.newDevice.name = "";
         this.newDevice.simulated = false;
         this.selectedIndexTemplate = null;
+        this.altaFicha = ""; this.altaSerie = "";
       } catch (e) {
         console.log(e);
-        this.$notify({ type: "danger", icon: "tim-icons icon-alert-circle-exc", message: "Error al crear el dispositivo" });
+        // B6 — mostrar el motivo del backend (400 Q1/5.1/5.5, 409 SERIAL_TAKEN).
+        const msg = (e.response && e.response.data && e.response.data.error) || "Error al crear el dispositivo";
+        this.$notify({ type: "danger", icon: "tim-icons icon-alert-circle-exc", message: String(msg) });
       } finally {
         this.creating = false;
       }
