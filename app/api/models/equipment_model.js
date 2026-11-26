@@ -13,6 +13,9 @@ const EquipmentModelSchema = new Schema({
   aliases:      { type: [String], default: [] },                  // lo que devuelve la controladora (Modbus 43033–43048, Qa9)
   controllerProfiles: { type: [String], default: [] },            // profileId admitidos (D1)
   notes:        { type: String, default: '' },
+  // spec_documentacion_fichas_f2c C1a (Qc2 · Dc1) — autor como snapshot (id + nombre al momento del cambio).
+  createdBy: { type: String }, createdByName: { type: String },
+  updatedBy: { type: String }, updatedByName: { type: String },
 }, { timestamps: true, collection: 'equipmentmodels' });
 
 module.exports = mongoose.models.EquipmentModel || mongoose.model('EquipmentModel', EquipmentModelSchema);

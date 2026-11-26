@@ -8,6 +8,7 @@ const EquipmentModel = require("../models/equipment_model.js");
 const ControllerProfile = require("../models/controller_profile.js");
 const EquipmentDoc = require("../models/equipment_doc.js");   // spec_modelos_documentos_equipo B3b
 const { docStatus } = require("../services/docStatus.js");   // spec_modelos_documentos_equipo B4 (P3)
+const { autor } = require("../services/autor.js");            // spec_documentacion_fichas_f2c C1a (Dc1)
 import Device from "../models/device.js";
 import EquipmentSheet from "../models/equipment_sheet.js";
 
@@ -62,15 +63,22 @@ router.put("/equipmentmodels/:modelId", checkAuth, async (req, res) => {
       if (!p) return res.status(400).json({ status: "error", error: `no existe el perfil ${pid}` });
       if (p.deviceType !== m.deviceType) return res.status(400).json({ status: "error", error: `el perfil ${pid} es de ${p.deviceType}, no de ${m.deviceType}` });
     }
-    const prev = await EquipmentModel.findOne({ modelId }).select('deviceType createdAt').lean();
+    const prev = await EquipmentModel.findOne({ modelId }).select('deviceType createdAt createdBy createdByName').lean();
     if (prev && prev.deviceType !== m.deviceType) {
       const n = await Device.countDocuments({ equipmentModelId: modelId });
-      if (n) return res.status(409).json({ status: "error", error: `el modelo está asignado a ${n} equipo(s) de ${prev.deviceType}: no se puede pasar a ${m.deviceType}` });
+      if (n) return res.status(409).json({ status: "error", code: "MODEL_SHEET_LOCKED", devices: n, from: prev.deviceType, to: m.deviceType,
+        error: `el modelo está asignado a ${n} equipo(s) de ${prev.deviceType}: no se puede pasar a ${m.deviceType}` });
     }
     const doc = { ...m, modelId, controllerProfiles: profiles };
     delete doc._id; delete doc.createdAt; delete doc.updatedAt; delete doc.__v;
+    delete doc.createdBy; delete doc.createdByName; delete doc.updatedBy; delete doc.updatedByName;   // el body no es autor
     // findOneAndReplace pierde createdAt al reemplazar: se conserva el del modelo previo (Franco 2026-11-25).
     if (prev && prev.createdAt) doc.createdAt = prev.createdAt;
+    // C1a (Qc2) — autor: el de alta se conserva al editar (un modelo previo a C1a queda sin autor de alta).
+    const a = await autor(req);
+    if (prev) { if (prev.createdBy) { doc.createdBy = prev.createdBy; doc.createdByName = prev.createdByName; } }
+    else { doc.createdBy = a.by; doc.createdByName = a.byName; }
+    doc.updatedBy = a.by; doc.updatedByName = a.byName;
     const saved = await EquipmentModel.findOneAndReplace({ modelId }, doc, { upsert: true, new: true, runValidators: true });
     return res.json({ status: "success", data: saved });
   } catch (e) { return res.status(400).json({ status: "error", error: e.message }); }
@@ -80,9 +88,10 @@ router.delete("/equipmentmodels/:modelId", checkAuth, async (req, res) => {
   try {
     if (!esSuperadmin(req)) return res.status(403).json({ status: "error", error: "forbidden: superadmin only" });
     const n = await Device.countDocuments({ equipmentModelId: req.params.modelId });
-    if (n) return res.status(409).json({ status: "error", error: `el modelo está asignado a ${n} equipo(s): quitalo de los equipos primero` });
-    const d = await EquipmentDoc.countDocuments({ coversModels: req.params.modelId });
-    if (d) return res.status(409).json({ status: "error", error: `${d} documento(s) cubren este modelo: quitalo de su cobertura primero` });
+    if (n) return res.status(409).json({ status: "error", code: "MODEL_IN_USE", devices: n, error: `el modelo está asignado a ${n} equipo(s): quitalo de los equipos primero` });
+    // Dc4 (alternativa firmada): los documentos en la papelera NO cuentan; al restaurarlos se revalida su cobertura.
+    const d = await EquipmentDoc.countDocuments({ coversModels: req.params.modelId, deletedAt: { $exists: false } });
+    if (d) return res.status(409).json({ status: "error", code: "MODEL_COVERED", docs: d, error: `${d} documento(s) cubren este modelo: quitalo de su cobertura primero` });
     await EquipmentModel.deleteOne({ modelId: req.params.modelId });
     return res.json({ status: "success" });
   } catch (e) { return res.status(500).json({ status: "error", error: e.message }); }

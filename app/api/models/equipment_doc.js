@@ -30,6 +30,13 @@ const EquipmentDocSchema = new Schema({
   reviewedBy:  { type: String }, reviewedAt:  { type: Number },
   publishedBy: { type: String }, publishedAt: { type: Number },
   version:     { type: Number, default: 1 },
+  // spec_documentacion_fichas_f2c C1a — autor del alta como snapshot (Dc1), borrado lógico (respuesta 2 del
+  // candado) e historial append-only (Dc2). El archivo en GridFS se conserva aunque el documento esté borrado.
+  uploadedByName: { type: String },
+  deletedAt: { type: Number }, deletedBy: { type: String }, deletedByName: { type: String },
+  history: { type: [{ _id: false, at: Number, by: String, byName: String,
+    action: { type: String, enum: ['alta', 'edicion', 'estado', 'borrado', 'restaurado'] },
+    from: String, to: String, prev: Schema.Types.Mixed }], default: [] },
 }, { timestamps: true, collection: 'equipmentdocs' });
 
 EquipmentDocSchema.index({ 'file.sha256': 1 }, { unique: true, name: 'uniq_sha256' });

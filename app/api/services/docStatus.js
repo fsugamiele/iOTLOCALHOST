@@ -35,7 +35,8 @@ async function docStatus({ deviceType } = {}) {
   const [sheets, models, docs] = await Promise.all([
     EquipmentSheet.find(q).select('deviceType requiresController').lean(),
     EquipmentModel.find(q).lean(),
-    EquipmentDoc.find({ ...q, status: 'publicado' }).select('type coversModels coversProfiles').lean(),
+    // spec_documentacion_fichas_f2c C1a — un documento en la papelera no cuenta (respuesta 2 del candado).
+    EquipmentDoc.find({ ...q, status: 'publicado', deletedAt: { $exists: false } }).select('type coversModels coversProfiles').lean(),
   ]);
   const sheetBy = new Map(sheets.map(s => [s.deviceType, s]));
   const out = { models: {}, sheets: {} };
