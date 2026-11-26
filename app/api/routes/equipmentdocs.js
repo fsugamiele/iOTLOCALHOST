@@ -148,8 +148,15 @@ router.get("/equipmentdocs", checkAuth, async (req, res) => {
     if (req.query.modelId) q.coversModels = String(req.query.modelId);
     if (req.query.profileId) q.coversProfiles = String(req.query.profileId);
     if (req.query.status) q.status = String(req.query.status);
+    // Dc7 (firma de Franco, Qa3) — quien no es superadmin ve SOLO manuales publicados; de los demás recibe
+    // únicamente cuántos hay (`unpublished`), para mostrar «Hay manuales en revisión.» sin listarlos.
+    let unpublished = 0;
+    if (!esSuperadmin(req)) {
+      unpublished = await EquipmentDoc.countDocuments({ ...q, status: { $ne: 'publicado' } });
+      q.status = 'publicado';
+    }
     const data = await EquipmentDoc.find(q).sort({ deviceType: 1, type: 1, title: 1 }).lean();
-    return res.json({ status: "success", data });
+    return res.json({ status: "success", data, unpublished });
   } catch (e) { return res.status(500).json({ status: "error", error: e.message }); }
 });
 
@@ -158,6 +165,7 @@ router.get("/equipmentdocs/:id/file", checkAuth, async (req, res) => {
   try {
     const doc = await findDoc(req.params.id);
     if (!doc || doc.deletedAt) return res.status(404).json({ status: "error", error: "documento no encontrado" });   // Dc6
+    if (doc.status !== 'publicado' && !esSuperadmin(req)) return res.status(404).json({ status: "error", error: "documento no encontrado" });   // Dc7
     res.set({
       'Content-Type': CONTENT_TYPES[doc.format],
       'Content-Length': String(doc.file.bytes),
