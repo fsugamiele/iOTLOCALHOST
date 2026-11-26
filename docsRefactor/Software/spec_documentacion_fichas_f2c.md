@@ -1,4 +1,4 @@
-# SPEC — F2c · Documentación de fichas: Modelos y Manuales en la UI · 2026-11-26 · A FIRMAR
+# SPEC — F2c · Documentación de fichas: Modelos y Manuales en la UI · 2026-11-26 · FIRMADA (Dc1–Dc6)
 
 **Decisión que implementa:** DEC-REF-152 (Qa3, Qa8, Qa11, Qa12) sobre la base de F2b
 (`spec_modelos_documentos_equipo.md`, cerrada 2026-11-26) + firmas de Franco **Qc1–Qc6** y respuestas al
@@ -34,15 +34,15 @@ especificaciones) quedaría **«incompleta»**. Es **«pendiente»**: especifica
 hoja de datos DS93-CPGK cargada como especificaciones y todo publicado, pasa a **«completa»** (partes y
 modelo 3D presentes, `:26-27`).
 
-### 0.3 Decisiones de esta spec (se firman con ella)
+### 0.3 Decisiones de esta spec — FIRMADAS por Franco (2026-11-26)
 | # | Decisión | Fundamento |
 |---|---|---|
-| Dc1 | El autor se guarda como **snapshot** (`by` = userId + `byName` = nombre del usuario al momento de escribir). | El token solo trae `_id` y `email` (`app/api/routes/users.js:50`) y `GET /user` es solo superadmin (`users.js:223-226`): quien lee manuales sin ser superadmin no podría traducir un userId a nombre. |
-| Dc2 | El historial del documento es **append-only** (`history[]`), una entrada por alta, edición (con valor anterior de cada campo cambiado), cambio de estado, borrado y restauración. | Qc2 + spec madre §8 («cada cambio guarda quién, cuándo y valor anterior»). Hoy faltan rechazo, despublicar, edición y borrado (C0 punto 3). |
-| Dc3 | La papelera se ve con un interruptor **«Mostrar papelera»** solo para superadmin (`GET /equipmentdocs?deleted=1`). | Sin forma de ver lo borrado, «Restaurar» solo sería alcanzable por el 409 al re-subir (respuesta 2). |
-| Dc4 | El 409 al borrar un modelo cubierto (`MODEL_COVERED`) **cuenta también los documentos en la papelera** (con su conteo aparte). | Un documento restaurado no puede quedar cubriendo un modelo que ya no existe. |
-| Dc5 | El ID técnico del modelo (`modelId`) **se genera solo** desde fabricante + modelo (minúsculas, guiones; sufijo `-2`, `-3` si ya existe) y **nunca se muestra**. | Regla de UI. `ID_RE` de `equipmentmodels.js:12` se sigue cumpliendo. |
-| Dc6 | Un documento borrado **no se descarga** (404) hasta restaurarlo. | Coherente con «se oculta de la lista». |
+| Dc1 | El autor se guarda como **snapshot** (`by` = userId + `byName` = nombre del usuario al momento de escribir). **Firmada.** | El token solo trae `_id` y `email` (`app/api/routes/users.js:50`) y `GET /user` es solo superadmin (`users.js:223-226`): quien lee manuales sin ser superadmin no podría traducir un userId a nombre. |
+| Dc2 | El historial del documento es **append-only** (`history[]`), una entrada por alta, edición (con valor anterior de cada campo cambiado), cambio de estado, borrado y restauración. **Firmada.** | Qc2 + spec madre §8 («cada cambio guarda quién, cuándo y valor anterior»). Hoy faltan rechazo, despublicar, edición y borrado (C0 punto 3). |
+| Dc3 | La papelera se ve con un interruptor **«Mostrar papelera»**, **solo para superadmin** (`GET /equipmentdocs?deleted=1`). **Firmada.** | Sin forma de ver lo borrado, «Restaurar» solo sería alcanzable por el 409 al re-subir (respuesta 2). |
+| Dc4 | **Firmada la ALTERNATIVA.** Los documentos en la papelera **no cuentan** en el 409 al borrar un modelo (`MODEL_COVERED` cuenta solo los vigentes). **Al restaurar** un documento se **revalida su cobertura**: se quitan los modelos y controladoras que ya no existen, con una entrada en el historial que dice cuáles se quitaron. Si no le queda ningún modelo cubierto, **se restaura igual** y la UI avisa **«Este manual no cubre ningún modelo: editá su cobertura»**. | Franco: si contaran, el modelo no se podría borrar nunca, porque un manual en la papelera no se puede editar. |
+| Dc5 | El ID técnico del modelo (`modelId`) **se genera solo** desde fabricante + modelo (minúsculas, guiones) y **nunca se muestra**; **si el ID generado ya existe, se le agrega un sufijo** (`-2`, `-3`…). **Firmada.** | Regla de UI. `ID_RE` de `equipmentmodels.js:12` se sigue cumpliendo. |
+| Dc6 | Un documento borrado **no se descarga** (404) hasta restaurarlo. **Firmada.** | Coherente con «se oculta de la lista». |
 
 ## 1 · Presupuesto (bloques ≤ 6 archivos)
 | Bloque | Concern | Tipo | Archivos (LISTA CERRADA) | n |
@@ -88,7 +88,7 @@ async function autor(req) → { by: String(req.userData._id), byName: user.name 
 - PUT (`:45-77`): `updatedBy/Name` siempre; `createdBy/Name` en el alta; en el reemplazo se **conservan** los del previo (igual que `createdAt`, Franco 2026-11-25).
 - `:68` → `409 { code: 'MODEL_SHEET_LOCKED', devices: n, from: prev.deviceType, to: m.deviceType, error }`.
 - `:83` → `409 { code: 'MODEL_IN_USE', devices: n, error }`.
-- `:85` → `409 { code: 'MODEL_COVERED', docs: d, deletedDocs: dd, error }` (cuenta borrados, Dc4).
+- `:85` → `409 { code: 'MODEL_COVERED', docs: d, error }`; **solo cuenta documentos vigentes** (`deletedAt` ausente, Dc4).
 - El texto `error` se conserva para clientes por API; la UI no lo muestra.
 
 **`app/api/models/equipment_doc.js`** — campos nuevos:
@@ -110,7 +110,7 @@ El índice único por contenido (`uniq_sha256`) **no cambia**: incluye a los bor
 | `PUT /equipmentdocs/:id` (`:195`) | Borrado → `409 { code: 'DOC_DELETED' }`. Entrada `edicion` con `prev` = valores anteriores **solo de los campos que cambiaron**. Si no cambió nada, no hay entrada. |
 | `PUT /equipmentdocs/:id/status` (`:217`) | Borrado → `409 { code: 'DOC_DELETED' }`. Entrada `estado` con `from`/`to` en **todas** las transiciones (incluidos rechazo y despublicar). `reviewedBy/At` y `publishedBy/At` (`:227-228`) se mantienen. Transición inválida → `code: 'DOC_BAD_TRANSITION'`. |
 | `DELETE /equipmentdocs/:id` (`:236`) | **Lógico:** publicado → `409 { code: 'DOC_PUBLISHED' }`; ya borrado → `409 { code: 'DOC_DELETED' }`; si no, `deletedAt/By/ByName` + entrada `borrado`. **No** se borra el archivo de GridFS ni los metadatos. |
-| `PUT /equipmentdocs/:id/restore` (nueva) | Solo superadmin. No borrado → `409 { code: 'DOC_NOT_DELETED' }`. Revalida la cobertura con `validateDoc` (400 si ya no es válida). Quita `deletedAt/By/ByName`, entrada `restaurado`; el estado vuelve al que tenía (borrador o revisado: un publicado no se puede borrar). |
+| `PUT /equipmentdocs/:id/restore` (nueva) | Solo superadmin. No borrado → `409 { code: 'DOC_NOT_DELETED' }`. **Revalida la cobertura (Dc4):** quita de `coversModels` los modelos que ya no existen o ya no son de la ficha del documento, y de `coversProfiles` las controladoras en la misma situación. Quita `deletedAt/By/ByName` y agrega la entrada `restaurado` con `prev: { coversModels, coversProfiles }` (lo que se quitó) cuando quitó algo. **No rechaza** aunque la cobertura quede vacía o no cumpla la regla del tipo. El estado vuelve al que tenía (borrador o revisado: un publicado no se puede borrar). Responde `{ data, removed: { models: [...], profiles: [...] }, noModels: true\|false }`; con `noModels: true` la UI muestra **«Este manual no cubre ningún modelo: editá su cobertura»**. |
 
 **`app/api/services/docStatus.js:38`** — la consulta suma `deletedAt: { $exists: false }`: un borrado no cuenta (respuesta 2).
 
@@ -123,7 +123,7 @@ El índice único por contenido (`uniq_sha256`) **no cambia**: incluye a los bor
 - Lista: por modelo, nombre (`model`), fabricante, **estado de documentación** (pendiente / incompleta / completa, con los colores de severidad) y **qué falta en palabras de operador**: `especificaciones` → «hoja de datos»; `manual de controladora` → «manual de la controladora»; `controladora del modelo` → «elegir las controladoras que admite»; `partes` → «manual de partes»; `modelo3d` → «modelo 3D». También cantidad de equipos y controladoras admitidas **por nombre**, más «creado por ‹nombre› · ‹fecha›» y «modificado por ‹nombre› · ‹fecha›».
 - Vacío: «Esta ficha todavía no tiene modelos: sus equipos quedan con documentación pendiente.»
 - Superadmin: «+ Nuevo modelo», «Editar», «Borrar» (con confirmación). Los demás: solo lectura.
-- Errores al borrar, por `code`: `MODEL_IN_USE` → «Este modelo está asignado a N equipo(s): cambiales el modelo antes de borrarlo.» `MODEL_COVERED` → «N manual(es) cubren este modelo (M en la papelera): sacalo de su cobertura antes de borrarlo.» `MODEL_SHEET_LOCKED` → «Este modelo está asignado a N equipo(s) de ‹nombre de la ficha›: no se puede pasar a ‹nombre de la ficha›.» El nombre de la ficha sale de la lista de fichas, nunca el `deviceType`.
+- Errores al borrar, por `code`: `MODEL_IN_USE` → «Este modelo está asignado a N equipo(s): cambiales el modelo antes de borrarlo.» `MODEL_COVERED` → «N manual(es) cubren este modelo: sacalo de su cobertura antes de borrarlo.» `MODEL_SHEET_LOCKED` → «Este modelo está asignado a N equipo(s) de ‹nombre de la ficha›: no se puede pasar a ‹nombre de la ficha›.» El nombre de la ficha sale de la lista de fichas, nunca el `deviceType`.
 **`app/components/fichas/ModelForm.vue`** (nuevo, reusable por C3):
 - Props: `sheet`, `isSuperadmin`, `model` (`null` = nuevo). Emite `saved(model)` y `cancel`.
 - Campos: Fabricante · Modelo (como figura en la placa) · «Cómo lo informa la controladora» (alias, opcional, separados por coma) · **Controladoras que admite** (casillas por nombre, desde `GET /controllerprofiles?deviceType=`). Si la ficha no lleva controladora (`requiresController === false`, con «ausente = true» del hallazgo B1), se ocultan las casillas y se muestra «Este tipo de equipo no lleva controladora». · Notas.
@@ -174,11 +174,12 @@ Nada sale. Los documentos y modelos existentes (hoy 0 en producción) no necesit
 | 3 | Borrar un publicado | 409 `DOC_PUBLISHED`; la UI no muestra «Borrar» en publicados. |
 | 4 | Borrar dos veces / editar o cambiar estado de un borrado | 409 `DOC_DELETED`. |
 | 5 | Restaurar un no borrado | 409 `DOC_NOT_DELETED`. |
-| 6 | Restaurar con cobertura que ya no es válida | 400 (no puede pasar por Dc4, pero se revalida igual). |
+| 6 | Restaurar un documento que cubría modelos o controladoras que ya no existen | Se restaura; se quitan de la cobertura y el historial registra cuáles (Dc4). |
+| 6b | Restaurar y que no le quede ningún modelo cubierto | Se restaura igual; la UI avisa «Este manual no cubre ningún modelo: editá su cobertura». No cuenta para el estado de ningún modelo. Al editarlo, la cobertura se valida con la regla del tipo. |
 | 7 | Documento borrado que cubría el único manual obligatorio | El estado del modelo vuelve a «pendiente» (`docStatus` lo excluye). |
 | 8 | Descargar un borrado | 404 (Dc6). |
 | 9 | No superadmin pide `?deleted=1` | 403. |
-| 10 | Borrar un modelo cubierto solo por documentos en la papelera | 409 `MODEL_COVERED` con `docs: 0`, `deletedDocs: N`: la UI dice «N en la papelera». |
+| 10 | Borrar un modelo cubierto solo por documentos en la papelera | Se borra (Dc4: los borrados no cuentan). Si después se restaura uno de esos documentos, el modelo se quita de su cobertura (caso 6). |
 | 11 | Dos modelos con el mismo fabricante + modelo | El segundo recibe sufijo `-2` en el ID (Dc5); en la UI se distinguen por nombre y notas. |
 | 12 | Editar un modelo | El ID no cambia; `createdBy/At` se conservan. |
 | 13 | Usuario borrado después de escribir | El historial muestra el `byName` guardado (Dc1). |
@@ -200,6 +201,7 @@ Datos de prueba con prefijo `zz-prueba`, borrados al final y verificados en Mong
   - Documento: alta → historial `[alta]`; revisado → borrador → revisado → publicado → revisado: **5 entradas `estado`** con `from`/`to`; editar título → entrada `edicion` con `prev.title`; editar sin cambios → sin entrada.
   - Borrar → `deletedAt` + entrada `borrado`; el archivo sigue en `manuals.files` (conteo igual); no aparece en `GET`; sí aparece en `?deleted=1` como superadmin; 403 para el usuario `noc` de P2.
   - Re-subir el mismo archivo → 409 `DOC_DELETED`; restaurar → vuelve con su estado y entrada `restaurado`.
+  - Dc4: borrar un manual de partes que cubre un solo modelo → borrar ese modelo da **200** (el borrado no cuenta) → restaurar el manual: `removed.models` = [ese modelo], `noModels: true`, entrada `restaurado` con lo quitado, el manual vuelve con cobertura vacía y no cuenta para ningún estado.
   - `docStatus`: un modelo `completa` pasa a `pendiente` al borrar su hoja de datos y vuelve a `completa` al restaurarla.
   - Descarga de un borrado → 404.
   - 413 con `DOC_MAX_MB` por defecto (archivo sintético de 101 MB en `/tmp`, GridFS en 0 después).
@@ -219,8 +221,8 @@ Sin la hoja de datos, `cummins-c33d5` queda **«pendiente»** (§0.2). Desde el 
 ## 9 · Disenso registrado
 | Posición A | Posición B | Evidencia que las distinguiría | Estado |
 |---|---|---|---|
-| Papelera visible por interruptor (Dc3) | Solo alcanzable por el 409 al re-subir | Uso real: ¿se borra por error a menudo? | Propuesta Dc3, a firmar |
-| `MODEL_COVERED` cuenta borrados (Dc4) | Ignorar borrados y revalidar al restaurar | — | Propuesta Dc4, a firmar |
+| Papelera visible por interruptor (Dc3) | Solo alcanzable por el 409 al re-subir | Uso real: ¿se borra por error a menudo? | **Resuelto:** firmada A (interruptor, solo superadmin). |
+| `MODEL_COVERED` cuenta borrados (Dc4 original) | Ignorar borrados y revalidar al restaurar | — | **Resuelto:** firmada B. Con A el modelo no se podría borrar nunca, porque un manual en la papelera no se puede editar (Franco). |
 
 ## 10 · IDs reservados
 Ninguno. Si la firma necesita fila propia en el corpus, el número lo asigna el script de registro con el mayor DEC-REF usado en el repo + 1 (hoy 153).
