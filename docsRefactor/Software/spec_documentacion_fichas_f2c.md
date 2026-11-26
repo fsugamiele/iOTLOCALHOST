@@ -239,3 +239,10 @@ Cada bloque es un commit; `git revert` en orden inverso. Los campos nuevos son o
 | 3 | C2 | `Fichas: pestaña Manuales (subir, estados, descarga, papelera)` |
 | 4 | C3 | `Alta de equipo: crear el modelo desde el alta` |
 | — | C4 | Spec y commits propios. |
+
+## 13 · Pendientes para otra spec
+| # | Pendiente | Evidencia | Estado |
+|---|---|---|---|
+| P1 | **Purga definitiva de la papelera.** Con el borrado lógico de C1a, un documento borrado y **su archivo en GridFS** (`manuals.files` / `manuals.chunks`) se conservan sin límite: el espacio no se libera y no hay forma de eliminarlos por API. | Prueba de C1a en P2 (2026-11-26): tras borrar, el conteo de GridFS no cambia (B1); la limpieza de los datos de prueba tuvo que borrar documentos y archivos directo en la base de P2. | Abierto; va en otra spec (criterio de purga, quién la hace, si deja rastro). |
+
+**Nota de C1a:** `services/autor.js` es CommonJS puro (`require(...).default` + `module.exports`, patrón `routes/qa.js:31-35`). `services/docStatus.js` mezcla `import` (`:8`) con `module.exports` (`:51`) desde B4; no se tocó en C1a.
