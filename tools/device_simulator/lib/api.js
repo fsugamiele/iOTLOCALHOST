@@ -124,6 +124,13 @@ async function getRoster(rosterToken) {
   return r.body.data; // [{ dId, password, deviceType, siteId }]
 }
 
+// spec_modelos_documentos_equipo B7 — modelos cargados para una ficha (Q1: si hay, el alta exige uno).
+async function getEquipmentModels(token, deviceType) {
+  const r = await request('GET', `/api/equipmentmodels?deviceType=${encodeURIComponent(deviceType)}`, null, token);
+  if (r.body?.status !== 'success') throw new Error(`getEquipmentModels(${deviceType}) failed: ${r.body?.error ?? `HTTP ${r.status}`}`);
+  return r.body.data;
+}
+
 module.exports = {
   login,
   getDeviceCredentials,
@@ -134,5 +141,6 @@ module.exports = {
   createTemplate,
   getDevices,
   createDevice,
+  getEquipmentModels,
   bindDevice,
 };

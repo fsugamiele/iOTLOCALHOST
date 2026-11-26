@@ -12,8 +12,18 @@ const fs = require('fs');
 const path = require('path');
 const api = require('./lib/api.js');
 
-const SITES_FILE = path.join(__dirname, 'sites_real.json');
-const STATE_FILE = path.join(__dirname, 'devices_state.json');
+// spec_modelos_documentos_equipo B7 — sobreescribibles por env (defaults iguales a antes) para poder probar
+// el seed sin tocar los archivos que usa el simulador de producción.
+const SITES_FILE = process.env.SIM_SITES_FILE || path.join(__dirname, 'sites_real.json');
+const STATE_FILE = process.env.SIM_STATE_FILE || path.join(__dirname, 'devices_state.json');
+
+// spec_modelos_documentos_equipo B7 (Q1) — modelo de equipo por rol del simulador. Se configura por env
+// (SIM_MODEL_SEC, SIM_MODEL_GEN, SIM_MODEL_ATS, SIM_MODEL_CUMMINS = modelId); vacío = sin modelo.
+// Solo se usa si la ficha del rol tiene modelos cargados; el seed nunca elige un modelo por su cuenta.
+const ROLE_MODEL = {
+  SEC: process.env.SIM_MODEL_SEC || '', GEN: process.env.SIM_MODEL_GEN || '',
+  ATS: process.env.SIM_MODEL_ATS || '', CUMMINS: process.env.SIM_MODEL_CUMMINS || '',
+};
 
 const EMAIL = process.env.USER_EMAIL;
 const PASSWORD = process.env.USER_PASSWORD;
@@ -163,7 +173,7 @@ async function ensureSite(token, site) {
   console.log(`  site ${site.siteCode} created`);
 }
 
-async function ensureDevice(token, siteCode, role, templateId, templateName) {
+async function ensureDevice(token, siteCode, role, templateId, templateName, equipmentModelId) {
   // Defensa: templateName requerido por el schema de Device (Mongoose required:[true])
   if (!templateName) throw new Error('templateName required for ensureDevice');
 
@@ -188,6 +198,7 @@ async function ensureDevice(token, siteCode, role, templateId, templateName) {
     firmwareType: 'wanomi-sim',
     deviceType: role,
     driverConfig: { protocol: 'wanomi-sim' },
+    ...(equipmentModelId ? { equipmentModelId } : {}),   // B7 — solo si la ficha tiene modelos
   });
   await api.bindDevice(token, r.dId, siteCode);
   console.log(`  ${siteCode}-${role} created (dId: ${r.dId}), bound to ${siteCode}`);
@@ -243,6 +254,24 @@ async function main() {
   const atsTemplateId     = await ensureTemplate(token, ATS_TEMPLATE);
   const cumminsTemplateId = await ensureTemplate(token, CUMMINS_TEMPLATE);
 
+  // ── Modelos (B7, Q1) ───────────────────────────────────────────────
+  // Se resuelve por el deviceType de la FICHA (no por el rol: CUMMINS → cummins-pcc). Si una ficha tiene
+  // modelos y el rol no tiene uno válido en SIM_MODEL_<ROL>, el seed se detiene acá: no crea ningún equipo
+  // (así devices_state.json no queda a medias).
+  console.log('\n── Modelos ───────────────────────────────────────────');
+  const ROLE_TYPE = { SEC: SEC_TEMPLATE.deviceType, GEN: GEN_TEMPLATE.deviceType, ATS: ATS_TEMPLATE.deviceType, CUMMINS: CUMMINS_TEMPLATE.deviceType };
+  const roleModel = {};
+  for (const [role, deviceType] of Object.entries(ROLE_TYPE)) {
+    const models = await api.getEquipmentModels(token, deviceType);
+    if (!models.length) { roleModel[role] = ''; console.log(`  ${role} (${deviceType}): sin modelos — alta sin modelo`); continue; }
+    const want = ROLE_MODEL[role];
+    if (!want || !models.some(m => m.modelId === want)) {
+      throw new Error(`La ficha ${deviceType} tiene modelos (${models.map(m => m.modelId).join(', ')}): definí SIM_MODEL_${role} con uno de ellos`);
+    }
+    roleModel[role] = want;
+    console.log(`  ${role} (${deviceType}): modelo ${want}`);
+  }
+
   // ── Sites + Devices ────────────────────────────────────────────────
   const newState = { ...existingState };
   let sitesCreated = 0, sitesSkipped = 0, devsCreated = 0, devsSkipped = 0;
@@ -274,7 +303,7 @@ async function main() {
         console.log(`  ${site.siteCode}-${role} already in state file (dId: ${newState[site.siteCode][role].dId})`);
         devsSkipped++;
       } else {
-        const r = await ensureDevice(token, site.siteCode, role, templateId, templateName);
+        const r = await ensureDevice(token, site.siteCode, role, templateId, templateName, roleModel[role]);
         if (r) {
           newState[site.siteCode][role] = r;
           devsCreated++;
