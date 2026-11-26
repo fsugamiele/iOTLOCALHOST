@@ -49,7 +49,7 @@ modelo 3D presentes, `:26-27`).
 |---|---|---|---|---|
 | **C1a** | Backend Qc2: autor, historial, borrado lógico, `code` en los errores | PESADO | `app/api/services/autor.js` (nuevo) · `app/api/models/equipment_model.js` · `app/api/routes/equipmentmodels.js` · `app/api/models/equipment_doc.js` · `app/api/routes/equipmentdocs.js` · `app/api/services/docStatus.js` | 6 |
 | **C1** | Fichas › Documentación › Modelos | NORMAL | `app/components/fichas/DocumentacionFicha.vue` (nuevo) · `app/components/fichas/EquipmentModels.vue` (nuevo) · `app/components/fichas/ModelForm.vue` (nuevo) · `app/pages/fichas.vue` | 4 |
-| **C2** | Fichas › Documentación › Manuales | PESADO | `app/components/fichas/EquipmentDocs.vue` (nuevo) · `app/components/fichas/DocumentacionFicha.vue` | 2 |
+| **C2** | Fichas › Documentación › Manuales + título de Controladoras sin `deviceType` | PESADO | `app/components/fichas/EquipmentDocs.vue` (nuevo) · `app/components/fichas/DocumentacionFicha.vue` · `app/pages/fichas.vue` | 3 |
 | **C3** | «Crear modelo» dentro del alta | NORMAL | `app/pages/devices.vue` (reusa `ModelForm.vue` de C1) | 1 |
 | **C4** | Carga real del C33D5 en producción | — | Solo enunciado (§8); spec y compuerta propias. | — |
 
@@ -132,6 +132,7 @@ El índice único por contenido (`uniq_sha256`) **no cambia**: incluye a los bor
 
 ### C2 · Fichas › Documentación › Manuales
 **`app/components/fichas/DocumentacionFicha.vue`** — segunda pestaña **Manuales** → `<equipment-docs>`.
+**`app/pages/fichas.vue:412`** — el título de la ventana de Controladoras pasa a «Controladoras · ‹nombre de la ficha›», sin el `deviceType` (revisión de C1, Franco 2026-11-26).
 **`app/components/fichas/EquipmentDocs.vue`** (nuevo):
 - **Subir (superadmin):** botón «+ Subir manual» abre el formulario:
   - Tipo: Hoja de datos · Manual de la controladora · Manual de servicio · Manual de partes · Modelo 3D · Referencia (→ `especificaciones` · `controladora` · `servicio` · `partes` · `modelo3d` · `referencia`).
@@ -243,6 +244,8 @@ Cada bloque es un commit; `git revert` en orden inverso. Los campos nuevos son o
 ## 13 · Pendientes para otra spec
 | # | Pendiente | Evidencia | Estado |
 |---|---|---|---|
+| P2 | **Alta concurrente de modelos.** El `PUT /equipmentmodels/:modelId` hace upsert; si dos superadmin crean a la vez el mismo fabricante + modelo, el segundo pisa al primero (la UI busca un ID libre antes de guardar, Dc5, pero entre esa búsqueda y el `PUT` no hay bloqueo). **Solución:** que el backend rechace el alta cuando el ID ya existe (crear ≠ editar). | Diseño de C1 (`ModelForm.vue`, `generarId` + `PUT`). | Abierto; va en otra spec. |
+| P3 | **El formulario de Controladoras muestra el campo «Identificador»** (`profileId`) **a todos los usuarios**, no solo al superadmin (`app/components/fichas/ControllerProfiles.vue:36-37`), contra la regla de UI de B6. | Revisión visual de C1 en P2 (Franco, 2026-11-26). | Abierto; **no se toca en F2c**. (El título de la ventana de Controladoras, que mostraba el `deviceType`, **se corrige en C2**.) |
 | P1 | **Purga definitiva de la papelera.** Con el borrado lógico de C1a, un documento borrado y **su archivo en GridFS** (`manuals.files` / `manuals.chunks`) se conservan sin límite: el espacio no se libera y no hay forma de eliminarlos por API. | Prueba de C1a en P2 (2026-11-26): tras borrar, el conteo de GridFS no cambia (B1); la limpieza de los datos de prueba tuvo que borrar documentos y archivos directo en la base de P2. | Abierto; va en otra spec (criterio de purga, quién la hace, si deja rastro). |
 
 **Nota de C1a:** `services/autor.js` es CommonJS puro (`require(...).default` + `module.exports`, patrón `routes/qa.js:31-35`). `services/docStatus.js` mezcla `import` (`:8`) con `module.exports` (`:51`) desde B4; no se tocó en C1a.
