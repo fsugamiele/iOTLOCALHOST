@@ -11,6 +11,7 @@ import SaverRule from "../models/emqx_saver_rule.js";
 import Template from "../models/template.js";
 import AlarmRule from "../models/emqx_alarm_rule.js";
 import EmqxAuthRule from "../models/emqx_auth.js";
+const EquipmentModel = require("../models/equipment_model.js");   // spec_modelos_documentos_equipo B5
 
 const hashPassword = (pwd) => crypto.createHash("sha256").update(pwd).digest("hex");
 
@@ -27,6 +28,39 @@ const auth = {
   }
 };
 
+
+// spec_modelos_documentos_equipo B5 (Q1 · P5) — valida modelo y serie contra el deviceType que vino del
+// TEMPLATE (DEC-REF-91/92: el modelo nunca es autor del deviceType). Devuelve { err, code, errCode } o
+// { set, unset, model }. La serie se recorta; vacía = ausente (no entra al índice parcial).
+// El duplicado se busca en TODOS los tenants (la unicidad es global), pero el equipo que choca solo se
+// nombra si está en el alcance de lectura del usuario (readFilter, DEC-REF-33).
+const SERIAL_TAKEN_MSG = "ese número de serie ya está registrado en otro equipo de ese modelo";
+async function resolveIdentity(equipmentModelId, serialNumber, deviceType, selfDId, readFilter) {
+  const fail = (code, err, errCode) => ({ err, code, errCode });
+  const modelId = equipmentModelId == null || equipmentModelId === '' ? null : String(equipmentModelId);
+  const serial = serialNumber == null ? '' : String(serialNumber).trim();
+  if (!modelId) {
+    if (serial) return fail(400, 'el número de serie exige el modelo del equipo');
+    // Q1: ficha con modelos cargados → el modelo es obligatorio (sin deviceType no hay ficha que mirar).
+    if (deviceType && await EquipmentModel.countDocuments({ deviceType })) {
+      return fail(400, `la ficha ${deviceType} tiene modelos cargados: elegí el modelo del equipo`);
+    }
+    return { set: {}, unset: { equipmentModelId: 1, serialNumber: 1, identitySource: 1 }, model: null };
+  }
+  const model = await EquipmentModel.findOne({ modelId }).lean();
+  if (!model) return fail(400, `no existe el modelo ${modelId}`);
+  if (model.deviceType !== deviceType) return fail(400, `el modelo ${modelId} es de ${model.deviceType} y el equipo es ${deviceType || '(sin tipo)'}`);
+  if (serial) {
+    const dup = await Device.findOne({ equipmentModelId: modelId, serialNumber: serial, dId: { $ne: selfDId } }).select('dId name').lean();
+    if (dup) {
+      const visible = await Device.findOne({ ...readFilter, dId: dup.dId }).select('_id').lean();
+      return fail(409, visible ? `ese número de serie ya está registrado en el equipo ${dup.name} (${dup.dId})` : SERIAL_TAKEN_MSG, 'SERIAL_TAKEN');
+    }
+  }
+  const set = { equipmentModelId: modelId, identitySource: 'instalador' }, unset = {};
+  if (serial) set.serialNumber = serial; else unset.serialNumber = 1;
+  return { set, unset, model };
+}
 
 //GET DEVICES
 router.get("/device", checkAuth, async (req, res) => {
@@ -123,6 +157,13 @@ router.post("/device", checkAuth, async (req, res) => {
       }
     }
 
+    // spec_modelos_documentos_equipo B5 — modelo y serie se validan ANTES de createSaverRule:
+    // un rechazo no deja regla de guardado huérfana. El body no es autor de identitySource.
+    const ident = await resolveIdentity(newDevice.equipmentModelId, newDevice.serialNumber, newDevice.deviceType, null, await buildReadFilter(req, 'Device'));
+    if (ident.err) return res.status(ident.code).json({ status: "error", error: ident.err, ...(ident.errCode ? { code: ident.errCode } : {}) });
+    delete newDevice.equipmentModelId; delete newDevice.serialNumber; delete newDevice.identitySource;
+    Object.assign(newDevice, ident.set);
+
     const firmwareType = newDevice.firmwareType || "wanomi";
 
     if (firmwareType === "tasmota") {
@@ -142,7 +183,16 @@ router.post("/device", checkAuth, async (req, res) => {
     // DEC-REF-98 D-2 (#73): el alta permite nacer con el guardado en BD
     // apagado (`saverRule: false` en el body). Default ON retrocompatible.
     await createSaverRule(userId, newDevice.dId, newDevice.saverRule !== false);
-    const device = await Device.create(newDevice);
+    let device;
+    try { device = await Device.create(newDevice); }
+    catch (e) {
+      // P5 — respaldo del chequeo previo (dos altas simultáneas con la misma serie): se deshace la regla recién creada.
+      if (e && e.code === 11000 && e.keyPattern && e.keyPattern.serialNumber) {
+        await deleteSaverRule(newDevice.dId);
+        return res.status(409).json({ status: "error", error: SERIAL_TAKEN_MSG, code: "SERIAL_TAKEN" });
+      }
+      throw e;
+    }
 
     if (firmwareType === "tasmota") {
       // Upsert EMQX credentials — handles re-creation with same tasmotaName
@@ -328,6 +378,54 @@ router.put("/device/refparams", checkAuth, async (req, res) => {
     return res.json({ status: "success", dId, refParams: merged, batteryTech: batteryTech !== undefined ? (batteryTech || null) : (existing.batteryTech || null) });
   } catch (error) {
     console.log("ERROR UPDATING DEVICE REFPARAMS"); console.log(error);
+    return res.status(500).json({ status: "error", error: error.message || error });
+  }
+});
+
+// PUT /device/identity — spec_modelos_documentos_equipo B5. Modelo y serie del equipo instalado.
+// Body: { dId, equipmentModelId: string|null, serialNumber?: string|null, clearProfile?: true }
+// serialNumber AUSENTE = se conserva la serie actual (y se revalida contra el modelo nuevo); null o ""
+// la quitan. equipmentModelId null quita modelo y serie (400 si la ficha tiene modelos, Q1/5.6d).
+// Si la controladora asignada no está entre las del modelo → 409 PROFILE_MISMATCH, salvo clearProfile
+// (quita perfil + umbrales propios y recarga el edge). Sin cambio de perfil no hay reload: el edge no
+// lee modelo ni serie.
+router.put("/device/identity", checkAuth, async (req, res) => {
+  try {
+    const body = req.body || {};
+    if (!body.dId) return res.status(400).json({ status: "error", error: "dId es requerido" });
+    if (!('equipmentModelId' in body)) return res.status(400).json({ status: "error", error: "equipmentModelId es requerido (string o null)" });
+    const writeFilter = await buildWriteFilter(req, 'Device');
+    const dev = await Device.findOne({ ...writeFilter, dId: body.dId }).lean();
+    if (!dev) return res.status(404).json({ status: "error", error: "device not found" });
+    const quitaModelo = body.equipmentModelId == null || body.equipmentModelId === '';
+    const serial = 'serialNumber' in body ? body.serialNumber : (quitaModelo ? null : dev.serialNumber);
+    const r = await resolveIdentity(body.equipmentModelId, serial, dev.deviceType, dev.dId, await buildReadFilter(req, 'Device'));
+    if (r.err) return res.status(r.code).json({ status: "error", error: r.err, ...(r.errCode ? { code: r.errCode } : {}) });
+    const $set = { ...r.set }, $unset = { ...r.unset };
+    let reload = false;
+    const ctrl = (r.model && r.model.controllerProfiles) || [];
+    if (dev.profileId && ctrl.length && !ctrl.includes(dev.profileId)) {
+      if (body.clearProfile !== true) {
+        return res.status(409).json({ status: "error", code: "PROFILE_MISMATCH",
+          error: `la controladora asignada (${dev.profileId}) no es de este modelo (admite ${ctrl.join(', ')}): reenviá con clearProfile:true para quitarla junto con sus umbrales propios` });
+      }
+      $unset.profileId = 1; $unset.limitOverrides = 1; reload = true;
+    }
+    const upd = {}; if (Object.keys($set).length) upd.$set = $set; if (Object.keys($unset).length) upd.$unset = $unset;
+    try { await Device.updateOne({ ...writeFilter, dId: dev.dId }, upd); }
+    catch (e) {
+      if (e && e.code === 11000) return res.status(409).json({ status: "error", error: SERIAL_TAKEN_MSG, code: "SERIAL_TAKEN" });
+      throw e;
+    }
+    if (reload && global.mqttClient && global.mqttClient.connected) {
+      global.mqttClient.publish('wanomi/edge/all/reload', '{}', { qos: 1 }, (err) => {
+        if (err) console.error(`[devices] Reload publish FALLÓ (PUT identity ${dev.dId}): ${err.message}`);
+      });
+    }
+    const data = await Device.findOne({ dId: dev.dId }).select('dId deviceType equipmentModelId serialNumber identitySource profileId limitOverrides').lean();
+    return res.json({ status: "success", data });
+  } catch (error) {
+    console.log("ERROR UPDATING DEVICE IDENTITY"); console.log(error);
     return res.status(500).json({ status: "error", error: error.message || error });
   }
 });

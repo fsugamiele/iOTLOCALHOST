@@ -43,10 +43,20 @@ const deviceSchema = new Schema({
     // planta DC: los límites de la ficha pueden tener un valor propio por tecnología (byBatteryTech).
     batteryTech: { type: String, enum: ['vrla', 'lifepo4'], default: undefined },
     limitOverrides: { type: [{ _id: false, variable: String, kind: String, op: String, value: Number, source: String }], default: undefined },
+    // spec_modelos_documentos_equipo B5 (DEC-REF-152 · Qa8/Qa9/Qa12 · P5) — modelo exacto y serie del
+    // equipo instalado. Optativos: un equipo sin modelo queda «documentación pendiente» (Qa12).
+    // serialNumber exige equipmentModelId (la unicidad es por modelo).
+    equipmentModelId: { type: String, default: undefined },
+    serialNumber:     { type: String, default: undefined },
+    identitySource:   { type: String, enum: ['instalador', 'controladora'], default: undefined },  // Qa9
 });
 
 // Validator
 deviceSchema.plugin(uniqueValidator, { message: 'Error, device already exists.' });
+
+// P5 — un N° de serie no se repite dentro del mismo modelo. Parcial: equipos sin serie no participan.
+deviceSchema.index({ equipmentModelId: 1, serialNumber: 1 },
+  { unique: true, name: 'uniq_model_serial', partialFilterExpression: { serialNumber: { $exists: true } } });
 
 // Schema to model.
 const Device = mongoose.model('Device', deviceSchema);

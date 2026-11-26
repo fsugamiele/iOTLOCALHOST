@@ -119,6 +119,11 @@ router.put("/device/profile", checkAuth, async (req, res) => {
         const prof = await ControllerProfile.findOne({ profileId: pid }).lean();
         if (!prof) return res.status(400).json({ status: "error", error: `no existe el perfil ${pid}` });
         if (prof.deviceType !== dev.deviceType) return res.status(400).json({ status: "error", error: `el perfil ${pid} es de ${prof.deviceType} y el equipo es ${dev.deviceType}` });
+        if (dev.equipmentModelId) {   // spec_modelos_documentos_equipo B5 — perfil coherente con el modelo (5.8)
+          const m = await EquipmentModel.findOne({ modelId: dev.equipmentModelId }).lean();
+          if (m && (m.controllerProfiles || []).length && !m.controllerProfiles.includes(pid))
+            return res.status(400).json({ status: "error", error: `el modelo ${m.model} admite ${m.controllerProfiles.join(', ')}, no ${pid}` });
+        }
         $set.profileId = pid;
       }
     }
