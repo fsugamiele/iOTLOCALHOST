@@ -357,6 +357,12 @@ async function resolveIdentity(equipmentModelId, serialNumber, deviceType, selfD
 - `createNewDevice` `:703-747`: valida ficha elegida; si `models.length > 0` y no hay modelo elegido → aviso «Elegí el modelo del equipo» y no envía (Q1); si `templatesDeFicha.length === 0` → aviso «La ficha X no tiene un template visible para tu usuario: creá uno en Templates» y no envía; manda `equipmentModelId` / `serialNumber` solo si tienen valor; `409` → muestra el mensaje del backend.
 - Modal de parámetros (`:286-333`, `:500-562`): suma Modelo + N° de serie arriba; el desplegable de controladora (`:310-312`) se filtra por `model.controllerProfiles` cuando la lista no está vacía. `saveRefParams` llama `PUT /device/identity` **antes** de `PUT /device/profile`; ante `PROFILE_MISMATCH` pide confirmación y reintenta con `clearProfile: true`.
 
+**Textos de la UI (revisión visual de Franco en P2, 2026-11-26).** Regla: **nada de términos de backend ni IDs internos en la UI** (ni `profileId`, ni `dId`, ni claves como `clearProfile` o `battery_nominal_v`).
+- **Cartel de `PROFILE_MISMATCH`:** no muestra el `error` del servidor; se arma en la UI con nombres visibles: «La controladora asignada (‹fabricante modelo›) no corresponde al modelo ‹model›, que admite ‹nombres›. Si seguís, se quita la controladora del equipo junto con sus umbrales propios.» `profileId` → nombre con la lista de perfiles ya cargada; si no está, «otra controladora».
+- **Aviso bajo «Modelo» en el modal:** si el modelo elegido no admite la controladora actual: «La controladora actual (‹nombre›) no corresponde a este modelo: al guardar se te va a pedir quitarla.»
+- **Aviso de guardado del modal:** nombre del equipo (no el `dId`); si cambió modelo o serie, resumen «GE: parámetros de instalación guardados — modelo C38D5 · serie 345 · sin controladora»; si solo cambió la controladora, «— controladora ‹nombre›» o «— sin controladora». **Se quitó** el detalle `clave=valor` de los parámetros de instalación que mostraba el aviso anterior.
+- **Controladora elegida en el mismo guardado:** si en el modal ya se eligió una controladora que el modelo nuevo admite, al aceptar el cartel se conserva y se asigna; solo se quita la que no corresponde.
+
 ### B7 · Simulador: el seed manda `equipmentModelId` cuando la ficha tiene modelos
 Requiere B2 (lee `GET /equipmentmodels`). Debe estar commiteado **antes** de cargar el primer modelo de `cummins-pcc`, `ATS`, `ELTEK`, `GEN` o `SEC`.
 
