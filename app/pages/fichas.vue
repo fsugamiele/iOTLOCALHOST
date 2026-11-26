@@ -60,6 +60,10 @@
                 <base-button type="success" size="sm" @click="openControladoras(row)" title="Controladoras (modelos)">
                   <i class="tim-icons icon-settings"></i>
                 </base-button>
+                <!-- spec_documentacion_fichas_f2c C1 — modelos y manuales del fabricante de esta ficha (visible para todos). -->
+                <base-button type="warning" size="sm" @click="openDocumentacion(row)" title="Documentación (modelos y manuales)">
+                  <i class="tim-icons icon-book-bookmark"></i>
+                </base-button>
                 <base-button
                   v-if="isSuperadmin"
                   type="warning"
@@ -414,6 +418,17 @@
       <controller-profiles v-if="ctrlSheet" :key="ctrlSheet.deviceType" :sheet="ctrlSheet" :is-superadmin="isSuperadmin" />
     </el-dialog>
 
+    <!-- spec_documentacion_fichas_f2c C1 — Documentación de la ficha: pestañas Modelos y Manuales (C2). -->
+    <el-dialog
+      :title="docSheet ? `Documentación · ${[docSheet.manufacturer, docSheet.model].filter(Boolean).join(' ') || 'ficha'}` : ''"
+      :visible.sync="docModal"
+      width="900px"
+      append-to-body
+      @closed="docSheet = null"
+    >
+      <documentacion-ficha v-if="docSheet" :key="docSheet.deviceType" :sheet="docSheet" :sheets="sheets" :is-superadmin="isSuperadmin" />
+    </el-dialog>
+
     <!-- BORRAR — fricción de escritura (patrón rulepacks/index.vue). El backend
          rechaza con 409 si la ficha está referenciada por templates o packs. -->
     <el-dialog
@@ -445,6 +460,7 @@
 <script>
 import { Dialog, Select, Option } from 'element-ui';
 import ControllerProfiles from '@/components/fichas/ControllerProfiles.vue';   // spec_perfiles_controladora
+import DocumentacionFicha from '@/components/fichas/DocumentacionFicha.vue';   // spec_documentacion_fichas_f2c C1
 
 // Enums de UI espejo del backend (fuente única: app/api/models/rule_definition.js
 // D-3). La pantalla en idioma de usuario completa queda en BACKLOG-UI-13.
@@ -480,6 +496,7 @@ export default {
     [Select.name]: Select,
     [Option.name]: Option,
     ControllerProfiles,
+    DocumentacionFicha,
   },
   data() {
     return {
@@ -495,6 +512,8 @@ export default {
       detailSheet: null,
       ctrlModal: false,
       ctrlSheet: null,
+      docModal: false,   // spec_documentacion_fichas_f2c C1
+      docSheet: null,
       deleteModal: false,
       deleteTarget: '',
       deleteConfirmInput: '',
@@ -540,6 +559,7 @@ export default {
   },
   methods: {
     openControladoras(row) { this.ctrlSheet = row; this.ctrlModal = true; },
+    openDocumentacion(row) { this.docSheet = row; this.docModal = true; },   // spec_documentacion_fichas_f2c C1
     // Auditoría 2026-10-14 (F-04) — arma el bloque autonomy conservando los campos
     // que el form no edita (flowVariable/flowScale/minDropPct). Vacío → no se envía.
     buildAutonomyPayload(a) {
