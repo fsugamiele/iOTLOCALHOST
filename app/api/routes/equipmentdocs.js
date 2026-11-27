@@ -29,6 +29,19 @@ const bucket = () => new mongoose.mongo.GridFSBucket(mongoose.connection.db, { b
 const httpErr = (http, message, extra) => Object.assign(new Error(message), { http, extra });
 const VIGENTE = { deletedAt: { $exists: false } };   // C1a — borrado lógico
 
+// spec_documentacion_fichas_f2c Dc8 — qué le falta a la cobertura según el tipo; lo usan validateDoc y el PUT
+// (que lo devuelve con code para que la UI arme el texto de operador).
+function coverageNeed(type, models, profiles) {
+  if (['especificaciones', 'partes', 'modelo3d'].includes(type) && !models.length) return 'models';
+  if (['controladora', 'servicio'].includes(type) && !profiles.length) return 'profiles';
+  if (type === 'referencia' && !models.length && !profiles.length) return 'any';
+  return null;
+}
+const coverageMsg = (need, type) => ({
+  models: `un documento ${type} debe cubrir al menos un modelo (coversModels)`,
+  profiles: `un documento ${type} debe cubrir al menos una controladora (coversProfiles)`,
+  any: 'un documento referencia debe cubrir al menos un modelo o una controladora' })[need];
+
 // Cobertura por tipo (spec B3b) + existencia de ficha, modelos y perfiles de la MISMA ficha.
 async function validateDoc(d) {
   if (!EquipmentDoc.TYPES.includes(d.type)) return `type inválido (${EquipmentDoc.TYPES.join(', ')})`;
@@ -40,9 +53,8 @@ async function validateDoc(d) {
   if (d.type === 'modelo3d' ? !['glb', 'ifc'].includes(d.format) : d.format !== 'pdf') {
     return d.type === 'modelo3d' ? 'un modelo3d debe ser glb o ifc' : `un documento ${d.type} debe ser pdf`;
   }
-  if (['especificaciones', 'partes', 'modelo3d'].includes(d.type) && !models.length) return `un documento ${d.type} debe cubrir al menos un modelo (coversModels)`;
-  if (['controladora', 'servicio'].includes(d.type) && !profiles.length) return `un documento ${d.type} debe cubrir al menos una controladora (coversProfiles)`;
-  if (d.type === 'referencia' && !models.length && !profiles.length) return 'un documento referencia debe cubrir al menos un modelo o una controladora';
+  const need = coverageNeed(d.type, models, profiles);
+  if (need) return coverageMsg(need, d.type);
   if (!(await EquipmentSheet.findOne({ deviceType: d.deviceType }).select('_id').lean())) return `no existe la ficha ${d.deviceType}`;
   for (const id of models) {
     const m = await EquipmentModel.findOne({ modelId: id }).select('deviceType').lean();
@@ -221,16 +233,29 @@ router.put("/equipmentdocs/:id", checkAuth, async (req, res) => {
     const doc = await findDoc(req.params.id);
     if (!doc) return res.status(404).json({ status: "error", error: "documento no encontrado" });
     if (doc.deletedAt) return res.status(409).json({ status: "error", code: "DOC_DELETED", error: "el documento está en la papelera: restauralo antes de editarlo" });
-    for (const k of ['type', 'format', 'deviceType', 'file']) {
+    for (const k of ['format', 'deviceType', 'file']) {
       if (k in upd && JSON.stringify(upd[k]) !== JSON.stringify(doc.toObject()[k])) return res.status(400).json({ status: "error", error: `${k} no se puede cambiar: cargá otro documento` });
+    }
+    // Dc8 — el tipo cambia solo si no está publicado y dentro del mismo formato (PDF entre sí; modelo3d no cambia).
+    const nuevoTipo = 'type' in upd && upd.type !== doc.type ? upd.type : null;
+    if (nuevoTipo) {
+      if (!EquipmentDoc.TYPES.includes(nuevoTipo)) return res.status(400).json({ status: "error", error: `type inválido (${EquipmentDoc.TYPES.join(', ')})` });
+      if (doc.status === 'publicado') return res.status(409).json({ status: "error", code: "DOC_TYPE_PUBLISHED", error: "el documento está publicado: despublicalo antes de cambiarle el tipo" });
+      if (doc.type === 'modelo3d' || nuevoTipo === 'modelo3d') return res.status(400).json({ status: "error", code: "DOC_TYPE_FORMAT", error: "un modelo3d no cambia de tipo y un PDF no pasa a modelo3d" });
     }
     const merged = { ...doc.toObject() };
     for (const k of EDITABLE) if (k in upd) merged[k] = upd[k];
+    if (nuevoTipo) merged.type = nuevoTipo;
     const err = await validateDoc(merged);
-    if (err) return res.status(400).json({ status: "error", error: err });
+    if (err) {
+      const need = Array.isArray(merged.coversModels) && Array.isArray(merged.coversProfiles) ? coverageNeed(merged.type, merged.coversModels, merged.coversProfiles) : null;
+      const cov = need && err === coverageMsg(need, merged.type);
+      return res.status(400).json({ status: "error", error: err, ...(cov ? { code: "DOC_BAD_COVERAGE", need } : {}) });
+    }
     // C1a (Dc2) — entrada 'edicion' con el valor anterior SOLO de los campos que cambiaron; sin cambios, no hay entrada.
     const antes = doc.toObject(), prevVals = {};
     for (const k of EDITABLE) if (JSON.stringify(antes[k]) !== JSON.stringify(merged[k])) prevVals[k] = antes[k];
+    if (nuevoTipo) prevVals.type = antes.type;            // Dc8 — historial: entrada 'edicion' con prev.type
     if (!Object.keys(prevVals).length) return res.json({ status: "success", data: doc, unchanged: true });
     for (const k of Object.keys(prevVals)) doc[k] = merged[k];
     if (doc.status === 'publicado') doc.version = (Number(doc.version) || 1) + 1;

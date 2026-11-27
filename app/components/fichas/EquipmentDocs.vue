@@ -22,9 +22,11 @@
       <div class="ed-row">
         <div class="ed-fld">
           <label>Tipo</label>
-          <select v-model="form.type" class="form-control" :disabled="!!form.id">
-            <option v-for="t in TIPOS" :key="t.v" :value="t.v">{{ t.txt }}</option>
+          <!-- Dc8 — al pasar a un tipo que cubre solo modelos, se limpian las controladoras (su bloque desaparece). -->
+          <select v-model="form.type" class="form-control" :disabled="!!avisoTipo" @change="if (SOLO_MODELOS.includes(form.type)) form.coversProfiles = []">
+            <option v-for="t in tiposForm" :key="t.v" :value="t.v">{{ t.txt }}</option>
           </select>
+          <small v-if="avisoTipo && form.id" class="text-muted ed-small">{{ avisoTipo }}</small>
         </div>
         <div v-if="!form.id" class="ed-fld ed-fld--w">
           <label>Archivo</label>
@@ -146,7 +148,7 @@ const TRANS = {
   publicado: [{ to: 'revisado', txt: 'Despublicar', btn: 'default' }],
 };
 const IDIOMA = { es: 'Español', en: 'Inglés', otro: 'Otro idioma' };
-const CAMPO = { title: 'título', docCode: 'código', edition: 'edición', language: 'idioma', origin: 'origen', coversModels: 'modelos que cubre', coversProfiles: 'controladoras que cubre' };
+const CAMPO = { type: 'tipo', title: 'título', docCode: 'código', edition: 'edición', language: 'idioma', origin: 'origen', coversModels: 'modelos que cubre', coversProfiles: 'controladoras que cubre' };
 const SOLO_MODELOS = ['especificaciones', 'partes', 'modelo3d'];
 
 export default {
@@ -157,13 +159,24 @@ export default {
     rev: { type: Number, default: 0 },   // sube cuando la pestaña Modelos cambia algo
   },
   data() {
-    return { TIPOS, GRUPOS, TRANS, IDIOMA, loading: true, docs: [], modelos: [], perfiles: [], verPapelera: false,
+    return { TIPOS, GRUPOS, TRANS, IDIOMA, SOLO_MODELOS, loading: true, docs: [], modelos: [], perfiles: [], verPapelera: false,
       form: null, subiendo: false, progreso: 0, error: '', restaurable: null, abiertoHist: null, bajando: null, enRevision: 0 };
   },
   computed: {
     // Controladora y servicio: los modelos son opcionales (se muestran si la ficha tiene). El resto: siempre.
     pideModelos() { return !!this.form && (!['controladora', 'servicio'].includes(this.form.type) || this.modelos.length > 0); },
     pideControladoras() { return !!this.form && !SOLO_MODELOS.includes(this.form.type); },
+    // Dc8 — en edición, el tipo se cambia solo si no está publicado y entre tipos PDF; un Modelo 3D no cambia.
+    tiposForm() {
+      if (!this.form || !this.form.id) return TIPOS;
+      return this.form.origType === 'modelo3d' ? TIPOS.filter((t) => t.v === 'modelo3d') : TIPOS.filter((t) => t.v !== 'modelo3d');
+    },
+    avisoTipo() {
+      if (!this.form || !this.form.id) return '';
+      if (this.form.origStatus === 'publicado') return 'Para cambiar el tipo, despublicá el manual primero.';
+      if (this.form.origType === 'modelo3d') return 'Un modelo 3D no cambia de tipo.';
+      return '';
+    },
   },
   watch: { rev() { if (!this.form) this.cargar(); } },
   mounted() { this.cargar(); },
@@ -188,6 +201,7 @@ export default {
     },
     porEstado(s) { return this.docs.filter((d) => d.status === s); },
     valorTxt(k, v) {
+      if (k === 'type') return this.tipoTxt(v);   // Dc8 — «tipo: Manual de servicio → Manual de partes»
       if (k === 'coversModels') return (v || []).map(this.nombreModelo).join(', ') || 'ninguno';
       if (k === 'coversProfiles') return (v || []).map(this.nombrePerfil).join(', ') || 'ninguna';
       if (k === 'language') return IDIOMA[v] || v || 'sin dato';
@@ -243,14 +257,19 @@ export default {
       if (d.code === 'DOC_PUBLISHED') return 'El manual está publicado: despublicalo antes de borrarlo.';
       if (d.code === 'DOC_BAD_TRANSITION') return 'Ese cambio de estado no está permitido.';
       if (d.code === 'DOC_NOT_DELETED') return 'El manual no está en la papelera.';
+      if (d.code === 'DOC_TYPE_PUBLISHED') return 'El manual está publicado: despublicalo antes de cambiarle el tipo.';
+      if (d.code === 'DOC_TYPE_FORMAT') return 'Un modelo 3D no puede pasar a otro tipo, ni otro tipo a modelo 3D.';
+      if (d.code === 'DOC_BAD_COVERAGE') return { models: 'Para ese tipo, elegí al menos un modelo que cubra este manual.',
+        profiles: 'Para ese tipo, elegí al menos una controladora que cubra este manual.',
+        any: 'Para ese tipo, elegí al menos un modelo o una controladora.' }[d.need] || fallback;
       if (e.response && e.response.status === 403) return 'Solo un administrador puede hacer este cambio.';
       return fallback;
     },
-    vacio() { return { id: null, type: 'especificaciones', file: null, title: '', docCode: '', edition: '', language: 'es', origin: '', coversModels: [], coversProfiles: [] }; },
+    vacio() { return { id: null, origType: null, origStatus: null, type: 'especificaciones', file: null, title: '', docCode: '', edition: '', language: 'es', origin: '', coversModels: [], coversProfiles: [] }; },
     abrirAlta() { this.error = ''; this.restaurable = null; this.form = this.vacio(); },
     abrirEdicion(d) {
       this.error = ''; this.restaurable = null;
-      this.form = { id: d._id, type: d.type, file: null, title: d.title, docCode: d.docCode || '', edition: d.edition || '', language: d.language || 'es',
+      this.form = { id: d._id, origType: d.type, origStatus: d.status, type: d.type, file: null, title: d.title, docCode: d.docCode || '', edition: d.edition || '', language: d.language || 'es',
         origin: d.origin || '', coversModels: [...(d.coversModels || [])], coversProfiles: [...(d.coversProfiles || [])] };
     },
     cerrarForm() { this.form = null; this.error = ''; this.restaurable = null; },
@@ -284,7 +303,7 @@ export default {
       this.subiendo = true; this.progreso = 0;
       try {
         if (f.id) {
-          const r = await this.$axios.put(`/equipmentdocs/${f.id}`, { doc: datos }, this.hdr());
+          const r = await this.$axios.put(`/equipmentdocs/${f.id}`, { doc: f.type !== f.origType ? { ...datos, type: f.type } : datos }, this.hdr());
           this.$notify({ type: 'success', icon: 'tim-icons icon-check-2', message: r.data.unchanged ? 'No había cambios para guardar.' : `Manual «${datos.title}» actualizado.` });
         } else {
           const ext = f.file.name.split('.').pop().toLowerCase();
