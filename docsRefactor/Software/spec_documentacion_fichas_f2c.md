@@ -10,6 +10,19 @@ publicado, descarga con axios) · C3 «Crear modelo» en una ventana dentro del 
 en producción (al final, con su propia compuerta; acá solo enunciado). **Sin extractor de PDF** (va en F2d).
 **Solo superadmin** crea, sube y cambia estados (Qc2).
 
+**Estado (2026-11-27): C1a, C1, C2 y C3 CERRADOS** — revisión visual de Franco en P2 OK; datos `zz-prueba`
+limpiados y verificados en Mongo de P2; tests de qa OK; conteos de producción sin cambios (modelos 0 · fichas 5 ·
+equipos 16 · controladoras 1 · documentos 0). **C4 no arrancó:** va con su propia spec y compuerta (§8).
+Commits (rama `feature/analisis-equipos`, sin push):
+
+| Bloque | Código | Spec |
+|---|---|---|
+| spec | — | `8898cc3`, `2cea2ee` (firmas Dc1–Dc6) |
+| C1a | `3bb4c6f` | `b97928c` |
+| C1 | `7905862` | `1cf7938` |
+| C2 | `e893223` (Dc7, backend) · `1f2ade0` (UI) | `316087b` (Dc7) |
+| C3 | `5259d27` | este commit (etiqueta de la ficha, aviso sin template, cierre) |
+
 **Regla de UI (heredada de B6):** nada de términos de backend ni IDs internos en la pantalla (ni `modelId`,
 `profileId`, `deviceType`, `dId`, `sha256`, ni nombres de campo). Cada error del servidor que la UI muestra
 llega con un `code` y la UI arma el texto con nombres visibles.
@@ -158,6 +171,10 @@ El índice único por contenido (`uniq_sha256`) **no cambia**: incluye a los bor
   - Superadmin → botón **«Crear modelo»** que abre una ventana con `<model-form :sheet :is-superadmin="true" :model="null">`. Al `saved(model)`: recargar los modelos de la ficha y dejar elegido el nuevo. La ficha pasa a tener modelos: desde ahí el modelo es obligatorio (Q1).
   - No superadmin → igual que hoy (desplegable deshabilitado «Sin modelo · documentación pendiente») + texto **«Pedí al administrador que cree el modelo.»** (respuesta 1).
 - El modal de parámetros (`:303`) no cambia.
+- **Etiqueta de la ficha en el alta (Franco, 2026-11-26, revisión de C3)** — el desplegable de B6 (`devices.vue:30`) mostraba «‹fabricante› ‹modelo› (‹deviceType›)», contra la regla de UI. Pasa a: fabricante + modelo de la ficha, **sin deviceType**; vacío → «Ficha sin nombre». Si dos fichas quedan con la misma etiqueta, se agrega su **categoría** (la de la tabla de `/fichas`: «Energía y red», «Grupo y combustible», «Seguridad física», «Infraestructura»; sin categoría → «sin categoría»). Si aun así coinciden, se numeran « (1)», « (2)» en el orden en que llegan. Nunca el deviceType.
+- **Aviso de ficha sin template (Franco, 2026-11-26, revisión de C3)** — el aviso de B6 («La ficha ‹deviceType› no tiene un template visible para tu usuario…», en el alta y en la notificación al confirmar) mostraba el ID. Pasa a depender del rol, sin ID:
+  - Superadmin → «Esta ficha todavía no tiene un template: creá uno en Templates.»
+  - Resto → «Esta ficha todavía no está lista para dar de alta equipos: pedí al administrador que cree su template.»
 
 ## 4 · Campos que entran / salen / mutan
 | Campo | Entra | Dónde |
@@ -209,6 +226,7 @@ Datos de prueba con prefijo `zz-prueba`, borrados al final y verificados en Mong
   - 413 con `DOC_MAX_MB` por defecto (archivo sintético de 101 MB en `/tmp`, GridFS en 0 después).
 - **Dc7 (API):** un usuario no superadmin recibe solo publicados y el conteo `unpublished`; la descarga de un borrador o revisado le da 404 y la de un publicado, 200; el superadmin sigue viendo todo.
 - **C1 / C2 (UI, revisión visual de Franco en P2):** botón «Documentación» → pestañas; alta, edición y borrado de modelos con los textos de error; subida con progreso, duplicado y papelera; transiciones; historial; descarga (sha256 del archivo bajado = original); vista de un no superadmin sin botones de escritura. **Revisar que ningún texto muestre IDs ni términos internos.**
+- **C3 (UI) · etiquetas:** dos fichas `zz-prueba` con el mismo fabricante y modelo y distinta categoría (se distinguen por categoría) y otras dos con la misma categoría (se numeran).
 - **C3 (UI):** como superadmin, ficha sin modelos → «Crear modelo» → el modelo queda elegido y el alta sale con él. Como no superadmin → texto «Pedí al administrador que cree el modelo».
 - **Regresión:** tests de qa (`reliability.itest.js`, `ruleQuality.itest.js`, `reliability.test.js`); páginas `/devices` y `/fichas` en 200 en producción y P2 después de cada rebuild; conteos de producción iguales.
 
