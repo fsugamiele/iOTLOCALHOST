@@ -57,6 +57,7 @@ modelo 3D presentes, `:26-27`).
 | Dc5 | El ID técnico del modelo (`modelId`) **se genera solo** desde fabricante + modelo (minúsculas, guiones) y **nunca se muestra**; **si el ID generado ya existe, se le agrega un sufijo** (`-2`, `-3`…). **Firmada.** | Regla de UI. `ID_RE` de `equipmentmodels.js:12` se sigue cumpliendo. |
 | Dc6 | Un documento borrado **no se descarga** (404) hasta restaurarlo. **Firmada.** | Coherente con «se oculta de la lista». |
 | Dc7 | **Quien no es superadmin ve solo manuales PUBLICADOS.** `GET /equipmentdocs` filtra `status: publicado` si el usuario no es superadmin y devuelve `unpublished` (cuántos vigentes hay sin publicar, sin listarlos); `GET /equipmentdocs/:id/file` da 404 para no publicados si no es superadmin. La UI muestra «Hay manuales en revisión.» cuando `unpublished > 0`. **Firmada** (Franco, 2026-11-26, revisión de C2). | Qa3: lo extraído o cargado queda en borrador y requiere revisión humana antes de publicarse; hasta entonces no es información para el operador. |
+| Dc8 | **El tipo de un documento se puede cambiar si NO está publicado** (borrador o revisado), y solo **dentro del mismo formato**: los tipos PDF entre sí; un Modelo 3D no cambia de tipo y nada pasa a Modelo 3D. La cobertura se **revalida con las reglas del tipo nuevo** (`validateDoc`). El cambio deja una entrada `edicion` con `prev.type`, que el historial muestra como «tipo: Manual de servicio → Manual de partes». Publicado: 409 `DOC_TYPE_PUBLISHED` («despublicalo antes de cambiarle el tipo»). Formato cruzado: 400 `DOC_TYPE_FORMAT`. Cobertura inválida para el tipo nuevo: 400 `DOC_BAD_COVERAGE` con `need` (`models` / `profiles` / `any`), para que la UI arme el texto de operador. **Firmada por Franco el 2026-11-27, durante C4.** | Hueco de diseño en el paso 3 de C4: el 0961-0218 se subió como Hoja de datos. El tipo no se podía editar (`equipmentdocs.js:224-226`, «cargá otro documento»), y al re-subirlo el sha256 chocaba con el de la papelera (`DOC_DELETED`), que solo ofrece restaurar. Era un callejón sin salida. |
 
 ## 1 · Presupuesto (bloques ≤ 6 archivos)
 | Bloque | Concern | Tipo | Archivos (LISTA CERRADA) | n |
@@ -225,6 +226,15 @@ Datos de prueba con prefijo `zz-prueba`, borrados al final y verificados en Mong
   - Descarga de un borrado → 404.
   - 413 con `DOC_MAX_MB` por defecto (archivo sintético de 101 MB en `/tmp`, GridFS en 0 después).
 - **Dc7 (API):** un usuario no superadmin recibe solo publicados y el conteo `unpublished`; la descarga de un borrador o revisado le da 404 y la de un publicado, 200; el superadmin sigue viendo todo.
+- **Dc8 (API + UI, P2):**
+  - Un documento `zz-prueba` en borrador pasa de Manual de servicio a Manual de partes → 200, con entrada `edicion` y `prev.type: servicio`. El historial dice «tipo: Manual de servicio → Manual de partes».
+  - Lo mismo en revisado → 200.
+  - En publicado → 409 `DOC_TYPE_PUBLISHED`, con el texto «despublicalo antes de cambiarle el tipo».
+  - Hoja de datos → Manual de la controladora sin controladora → 400 `DOC_BAD_COVERAGE` (`need: profiles`), con texto de operador.
+  - PDF → Modelo 3D, y Modelo 3D → otro tipo → 400 `DOC_TYPE_FORMAT`.
+  - En la papelera → 409 `DOC_DELETED`.
+  - En la UI, el desplegable de tipo está habilitado en borrador y revisado, sin la opción Modelo 3D, y deshabilitado con aviso en publicado y en Modelo 3D. Al pasar a un tipo «solo modelos» se limpian las controladoras.
+  - El `docStatus` del modelo cambia según el tipo nuevo.
 - **C1 / C2 (UI, revisión visual de Franco en P2):** botón «Documentación» → pestañas; alta, edición y borrado de modelos con los textos de error; subida con progreso, duplicado y papelera; transiciones; historial; descarga (sha256 del archivo bajado = original); vista de un no superadmin sin botones de escritura. **Revisar que ningún texto muestre IDs ni términos internos.**
 - **C3 (UI) · etiquetas:** dos fichas `zz-prueba` con el mismo fabricante y modelo y distinta categoría (se distinguen por categoría) y otras dos con la misma categoría (se numeran).
 - **C3 (UI):** como superadmin, ficha sin modelos → «Crear modelo» → el modelo queda elegido y el alta sale con él. Como no superadmin → texto «Pedí al administrador que cree el modelo».
