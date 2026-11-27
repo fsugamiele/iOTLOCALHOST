@@ -63,24 +63,36 @@ propio (Wanomi).
 - Tests de qa (`reliability.test.js`, `reliability.itest.js`, `ruleQuality.itest.js`).
 - Salida: tabla con los valores del momento, sin credenciales.
 
-### Paso 1 · Borrar el equipo TEST `zq9hU7nI` — Claude Code, compuerta propia
+### Paso 1 · Borrar el equipo TEST `zq9hU7nI` — Franco, por la UI (compuerta propia)
+> **Cambio de Franco (2026-11-27):** lo borra Franco desde la UI de producción (Devices › X en la fila TEST), no
+> Claude Code con un token firmado en el contenedor. Claude Code no genera tokens. Claude Code hace el inventario
+> previo y la verificación.
 - **Antes de borrar**, mostrarle a Franco el inventario del momento: el equipo (nombre, sitio, tipo, controladora),
   su regla de guardado (fila en Mongo + regla en EMQX), las credenciales MQTT (`emqxauthrules`), las reglas de
   alarma y de reglas (hoy 0), y **lo que no se borra**: los registros en `data` y la referencia en `sites.devices`
   de cr0002 (Qd3). Esperar su OK.
-- **Cómo:** `DELETE /api/device?dId=zq9hU7nI` (el camino de la UI, DEC-PROC-5), con un token del superadmin de
-  producción firmado dentro del contenedor `node`. El token no se imprime.
+- **Cómo:** Franco, desde la UI de producción → `DELETE /api/device?dId=zq9hU7nI` (DEC-PROC-5).
 - **Se verifica:**
   - `devices` 16 → 15.
   - `saverrules` 15 = reglas en EMQX 15, con 0 huérfanas en los dos sentidos. Ojo: si EMQX falla, `deleteSaverRule`
     (`devices.js:573-588`) devuelve false y el equipo se borra igual, y quedaría una fila huérfana.
   - `emqxauthrules` de `zq9hU7nI` = 0.
-  - En `logs/sim-CR00061.log`, la línea «- … salió del roster — desconectando».
+  - En el log del simulador (`docker logs wanomi-sim`), la línea «- … salió del roster — desconectando».
   - Sin datos nuevos de `zq9hU7nI` después del borrado.
   - `Z5tKK1rN` sigue publicando.
   - Sin errores de `zq9hU7nI` en `wanomi-edge`.
 - **Reversión:** **no tiene.** Volver a crear el equipo le da otro dId, y los 869 063 datos quedan con el viejo.
   Por eso tiene compuerta propia.
+- **Resultado (2026-11-27 01:00 UTC): OK.**
+  - Franco lo borró por la UI: `DELETE /api/device?dId=zq9hU7nI 200` en el log de `node`, sin «Error deleting saver rule».
+  - Equipos 15.
+  - `saverrules` 15 = EMQX 15; 0 sin regla en EMQX, 0 reglas sin fila, 0 sin equipo.
+  - `emqxauthrules` de TEST 0.
+  - En `wanomi-sim`: «- [cr0002/CUMMINS] salió del roster — desconectando».
+  - TEST: último dato 00:59:21 UTC, total congelado en 869 446.
+  - `Z5tKK1rN` sigue publicando.
+  - `wanomi-edge`: 0 menciones de TEST y 0 errores en las últimas 300 líneas.
+  - `sites.devices` de cr0002: 6 referencias, 5 colgadas (D1).
 
 ### Paso 2 · Crear el modelo — Franco, por la UI
 - Fichas › Cummins PowerCommand › Documentación › Modelos › «Nuevo modelo».
@@ -161,3 +173,4 @@ se revierte.
 |---|---|---|---|
 | P5 | **No hay forma, por la API, de quitarle el modelo a un equipo de una ficha con modelos.** `PUT /device/identity` con modelo vacío da 400 por Q1 (`devices.js:44-47`) y `DELETE /equipmentmodels/:id` da 409 `MODEL_IN_USE` (`equipmentmodels.js:91`). Solo se puede cambiar por otro modelo de la misma ficha. | Recon de C4 (2026-11-27). | Abierto; va en otra spec. Para C4 (Qd2): se deshace con escritura manual en Mongo, con compuerta propia. |
 | D1 | **`sites.devices` de cr0002 apunta a equipos que ya no existen:** hoy 4 (`7DfyBBwb`, `RqF7935S`, `I1OyTPMm`, `28K4w6qV`); después del paso 1, 5 (se suma `zq9hU7nI`). `DELETE /device` (`devices.js:239-266`) no saca el dId del sitio. | Recon de C4 (2026-11-27). | Deuda; no se corrige en C4 (Qd3). |
+| P6 | **TEST2 (`aFhyGNCK`, ATS, cr0002) también es un equipo de prueba.** Queda pendiente decidir si se borra. | Franco, 2026-11-27. | Abierto; **no en C4**. |
