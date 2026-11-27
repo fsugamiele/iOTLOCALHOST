@@ -115,6 +115,33 @@ propio (Wanomi).
   - `docStatus` de `cummins-c33d5` = **completa**, y el de la ficha `cummins-pcc` = completa.
   - Como no superadmin (usuario noc), la lista muestra los 8 (Dc7).
 - **Reversión:** «Despublicar» → «Borrar» cada documento (van a la papelera). El archivo queda en GridFS (P1).
+- **Incidencias durante la carga:**
+  - El 0961-0218 se subió como Hoja de datos. El tipo no se podía cambiar, y al re-subirlo chocaba con la papelera:
+    callejón sin salida. Se resolvió con **Dc8** (F2c: código `66c489e`, spec `2e1d30f`), y Franco le corrigió el
+    tipo desde la UI después de restaurarlo.
+  - El A040D969 se había cargado con el archivo del manual de aplicación (`357509243…`). Ese documento pasó a
+    Referencia («Manual de aplicación · generadores enfriados por líquido»), y el A040D969 se subió con su archivo
+    real (`199506443…`).
+  - El `.glb` se borró y se restauró sin cambios.
+- **Resultado (2026-11-27 11:36 UTC): OK.**
+  - 8 documentos, los 8 publicados. 0 en la papelera.
+  - `manuals.files` 8: cada documento tiene su archivo en GridFS, no hay archivos sin documento y no hay sha256
+    repetidos.
+
+  | Documento | Tipo | Cubre | Archivo |
+  |---|---|---|---|
+  | DS93 CPGK · Hoja de datos C33D5 | Hoja de datos | C33D5 | `567010748-Cummins-C33D5-Data-Sheet.pdf` (0,7 MB, 3 págs) |
+  | A029X159 Issue 19 · Mapa de registros Modbus | Manual de la controladora | PCC 1302 | `377206653-A029X159-I19-201709-modbus.pdf` (1,2 MB, 672 págs) |
+  | A040D969 Ed. 1 · Manual de servicio PowerCommand 1.1 | Manual de servicio | C33D5 + PCC 1302 | `199506443-manual-de-servicio-power-comand-indio-…pdf` (3,5 MB, 268 págs) |
+  | 961-0518 Issue 1 · Manual de servicio del generador | Manual de servicio | C33D5 + PCC 1302 | `985972167-C33D5.pdf` (22,4 MB, 128 págs) |
+  | 0961-0218 Issue 6 · Manual de partes | Manual de partes | C33D5 | `466829399-0961-0218-I6-…pdf` (18,4 MB, 81 págs) |
+  | Manual de aplicación · generadores enfriados por líquido | Referencia | C33D5 | `357509243-manual-generadores-cummins-…pdf` (7,4 MB, 182 págs) |
+  | 0983-0506 Issue 6 · Manual de servicio del motor X3.3 | Referencia | C33D5 | `516954346-MANUAL-DE-SERVICIO-MOTOR-CUMMINS-X2-5G4.pdf` (2,8 MB, 69 págs) |
+  | C33D5 open · modelo Wanomi (v2) | Modelo 3D | C33D5 | `c33d5_open_wanomi.glb` (29 KB) |
+
+  - `docStatus`: `cummins-c33d5` **completa** (sin faltantes, ni obligatorios ni optativos). Ficha `cummins-pcc`
+    **completa**.
+  - CR00061-CUMMINS sigue publicando (último dato hace 14 s) y todavía sin modelo, antes del paso 4.
 
 ### Paso 4 · Asignar el modelo a CR00061-CUMMINS — Franco, por la UI
 - Equipos › CR00061-CUMMINS › parámetros › Modelo «Cummins C33D5», **sin serie** (`PUT /device/identity`,
