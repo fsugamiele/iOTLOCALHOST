@@ -23,6 +23,18 @@ USER_PASSWORD=<password>
 
 **⚠️ NO commitear `sites_real.json` — contiene ubicaciones operativas de sites reales del piloto Claro Corrientes.**
 
+4. **Modelo de equipo por rol (re-siembra con `seed.js`).** Desde C4 (`docsRefactor/Software/spec_carga_c33d5_c4.md`,
+   2026-11-27), la ficha `cummins-pcc` tiene el modelo `cummins-c33d5`. Por eso **toda re-siembra lleva**:
+
+```
+SIM_MODEL_CUMMINS=cummins-c33d5
+```
+
+   Sin esa variable, `seed.js` se detiene antes de crear equipos («definí SIM_MODEL_CUMMINS…»). Las otras variables
+   del mismo tipo (`SIM_MODEL_SEC`, `SIM_MODEL_GEN`, `SIM_MODEL_ATS`) hacen falta solo cuando su ficha tenga modelos.
+   `run.js` no usa estas variables: toma los equipos de la base (DEC-REF-110). Por eso no se configuran en
+   el contenedor `wanomi-sim`.
+
 ## Invocación
 
 ```bash
