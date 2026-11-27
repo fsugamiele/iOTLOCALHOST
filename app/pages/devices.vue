@@ -26,8 +26,8 @@
           <div class="col-6">
             <label>Ficha (tipo de equipo)</label>
             <el-select v-model="altaFicha" placeholder="Elegir ficha" class="select-primary" style="width:100%">
-              <el-option v-for="s in sheets" :key="s.deviceType" class="text-dark" :value="s.deviceType"
-                :label="[s.manufacturer, s.model].filter(Boolean).join(' ') + ' (' + s.deviceType + ')'"></el-option>
+              <!-- spec_documentacion_fichas_f2c C3 — etiqueta sin deviceType (regla de UI): ver computed fichasAlta. -->
+              <el-option v-for="o in fichasAlta" :key="o.deviceType" class="text-dark" :value="o.deviceType" :label="o.label"></el-option>
             </el-select>
           </div>
         </div>
@@ -39,7 +39,13 @@
               <el-option v-for="m in altaModels" :key="m.modelId" class="text-dark" :value="m.modelId"
                 :label="m.model + (m.docStatus ? ' · documentación ' + m.docStatus.status : '')"></el-option>
             </el-select>
-            <el-select v-else value="" disabled class="select-primary" style="width:100%" placeholder="Sin modelo · documentación pendiente"></el-select>
+            <template v-else>
+              <el-select value="" disabled class="select-primary" style="width:100%" placeholder="Sin modelo · documentación pendiente"></el-select>
+              <!-- spec_documentacion_fichas_f2c C3 (Qc3 · respuesta 1 del candado): el superadmin crea el modelo desde
+                   el alta; el resto sigue como en Q1 de F2b, con el texto para pedirlo. -->
+              <base-button v-if="isSuperadmin" type="primary" size="sm" class="mt-2" @click="crearModeloModal = true">+ Crear modelo</base-button>
+              <small v-else class="text-muted d-block mt-1">Pedí al administrador que cree el modelo.</small>
+            </template>
           </div>
           <div class="col-6">
             <base-input label="N° de serie (opcional)" v-model="altaSerie" :disabled="!altaModelo"
@@ -52,7 +58,7 @@
             </el-select>
           </div>
           <div class="col-12" v-else-if="!templatesDeFicha.length">
-            <small class="text-warning">La ficha {{ altaFicha }} no tiene un template visible para tu usuario: creá uno en Templates.</small>
+            <small class="text-warning">{{ avisoSinTemplate }}</small>
           </div>
         </div>
 
@@ -283,6 +289,12 @@
     <!-- spec_cascada_ficha C3 — PARÁMETROS DE INSTALACIÓN del equipo (device.refParams).
          Los usan los umbrales relativos de la ficha (batería 12/24 V) y las reglas por
          referencia (p.ej. carga > 90 % de la potencia nominal). Vacío = valor de la ficha. -->
+    <!-- spec_documentacion_fichas_f2c C3 — «Crear modelo» dentro del alta (reusa ModelForm.vue de C1). -->
+    <el-dialog title="Crear modelo" :visible.sync="crearModeloModal" width="640px" append-to-body>
+      <model-form v-if="crearModeloModal && fichaAlta" :key="altaFicha" :sheet="fichaAlta" :is-superadmin="isSuperadmin"
+        :model="null" @saved="modeloCreado" @cancel="crearModeloModal = false" />
+    </el-dialog>
+
     <el-dialog
       :title="refDevice ? 'Parámetros de instalación de ' + refDevice.name + ' (' + refDevice.dId + ')' : ''"
       :visible.sync="refModal"
@@ -422,6 +434,7 @@
 import { Table, TableColumn } from "element-ui";
 import { Select, Option } from "element-ui";
 import { Dialog, MessageBox } from "element-ui";
+import ModelForm from "@/components/fichas/ModelForm.vue";   // spec_documentacion_fichas_f2c C3
 
 export default {
   middleware: "authenticated",
@@ -431,6 +444,7 @@ export default {
     [Option.name]: Option,
     [Select.name]: Select,
     [Dialog.name]: Dialog,
+    ModelForm,
   },
   data() {
     return {
@@ -438,6 +452,7 @@ export default {
       selectedIndexTemplate: null,
       // spec_modelos_documentos_equipo B6 — alta ficha → modelo → template
       sheets: [], altaFicha: "", altaModels: [], altaModelo: "", altaSerie: "",
+      crearModeloModal: false,   // spec_documentacion_fichas_f2c C3
       creating: false,
       newDevice: {
         name: "",
@@ -487,10 +502,39 @@ export default {
     this.getSites();
   },
   computed: {
+    // C3 — mismo cálculo que pages/fichas.vue:519-522 (devices.vue no lo tenía).
+    isSuperadmin() {
+      const grants = (this.$store.state.auth && this.$store.state.auth.userData && this.$store.state.auth.userData.grants) || [];
+      return grants.some((g) => g.role === "superadmin");
+    },
+    // C3 — la ficha elegida en el alta (ModelForm necesita fabricante y si lleva controladora).
+    fichaAlta() { return this.sheets.find((s) => s.deviceType === this.altaFicha) || null; },
+    // C3 (Franco) — etiqueta de la ficha en el alta: fabricante + modelo, nunca el deviceType; vacío → «Ficha sin
+    // nombre». Si dos coinciden se agrega la categoría (la de la tabla de /fichas); si aun así coinciden, « (1)», « (2)».
+    fichasAlta() {
+      const CAT = { energia: "Energía y red", grupo: "Grupo y combustible", seguridad: "Seguridad física", infraestructura: "Infraestructura" };
+      const base = (s) => [s.manufacturer, s.model].filter(Boolean).join(" ") || "Ficha sin nombre";
+      const contar = (arr) => arr.reduce((m, x) => m.set(x, (m.get(x) || 0) + 1), new Map());
+      let opts = this.sheets.map((s) => ({ deviceType: s.deviceType, label: base(s), cat: CAT[s.domain] || "sin categoría" }));
+      const n1 = contar(opts.map((o) => o.label));
+      opts = opts.map((o) => (n1.get(o.label) > 1 ? { ...o, label: `${o.label} · ${o.cat}` } : o));
+      const n2 = contar(opts.map((o) => o.label)), visto = new Map();
+      return opts.map((o) => {
+        if (n2.get(o.label) < 2) return o;
+        const i = (visto.get(o.label) || 0) + 1; visto.set(o.label, i);
+        return { ...o, label: `${o.label} (${i})` };
+      });
+    },
     // spec_cascada_ficha C3 — rated_kw vacío o > 0 (batería viene de un select).
     refFormValid() {
       const k = this.refForm.rated_kw;
       return k === "" || k === null || Number(k) > 0;
+    },
+    // C3 (Franco) — aviso de ficha sin template, sin el deviceType (regla de UI); el texto depende del rol.
+    avisoSinTemplate() {
+      return this.isSuperadmin
+        ? "Esta ficha todavía no tiene un template: creá uno en Templates."
+        : "Esta ficha todavía no está lista para dar de alta equipos: pedí al administrador que cree su template.";
     },
     // B6 — templates del deviceType de la ficha elegida, con su índice en `templates` (lo usa createNewDevice).
     templatesDeFicha() {
@@ -536,6 +580,12 @@ export default {
     nombrePerfil(pid) {
       const p = this.perfiles.find((x) => x.profileId === pid);
       return p ? [p.manufacturer, p.model].filter(Boolean).join(" ") : "otra controladora";
+    },
+    // C3 — el modelo recién creado queda elegido. Desde ahora la ficha tiene modelos: el modelo es obligatorio (Q1).
+    async modeloCreado(m) {
+      this.crearModeloModal = false;
+      this.altaModels = await this.getModelos(this.altaFicha);
+      this.altaModelo = m.modelId;
     },
     async getModelos(deviceType) {
       try {
@@ -828,7 +878,7 @@ export default {
       }
       // B6 — ficha → modelo (Q1) → template.
       if (!this.altaFicha) { this.$notify({ type: "warning", icon: "tim-icons icon-alert-circle-exc", message: "Elegí la ficha del equipo" }); return; }
-      if (!this.templatesDeFicha.length) { this.$notify({ type: "warning", icon: "tim-icons icon-alert-circle-exc", message: `La ficha ${this.altaFicha} no tiene un template visible para tu usuario: creá uno en Templates` }); return; }
+      if (!this.templatesDeFicha.length) { this.$notify({ type: "warning", icon: "tim-icons icon-alert-circle-exc", message: this.avisoSinTemplate }); return; }
       if (this.selectedIndexTemplate == null) { this.$notify({ type: "warning", icon: "tim-icons icon-alert-circle-exc", message: "Elegí el template" }); return; }
       if (this.altaModels.length && !this.altaModelo) { this.$notify({ type: "warning", icon: "tim-icons icon-alert-circle-exc", message: "Elegí el modelo del equipo" }); return; }
 
