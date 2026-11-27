@@ -1,4 +1,4 @@
-# SPEC — C4 · Carga real del Cummins C33D5 en producción · 2026-11-27 · BORRADOR (sin firmar)
+# SPEC — C4 · Carga real del Cummins C33D5 en producción · 2026-11-27 · FIRMADA (Qd1–Qd4)
 
 **Decisión que implementa:** DEC-REF-152 (Análisis de equipo). Cierra la serie F2b → F2c. El enunciado está en
 `spec_documentacion_fichas_f2c.md` §8. La condición de F2b es que el primer modelo real se cargue recién después
@@ -18,6 +18,12 @@ de B7 (`spec_modelos_documentos_equipo.md`).
 | Qd2 | **Reversión del paso 4 sin camino por la API.** Con el modelo asignado a CR00061-CUMMINS: (i) `PUT /device/identity` con modelo vacío da 400, porque la ficha tiene modelos (Q1, `devices.js:44-47`); (ii) `DELETE /equipmentmodels/cummins-c33d5` da 409 `MODEL_IN_USE` (`equipmentmodels.js:91`). El modelo no se puede quitar ni borrar. Solo se lo puede cambiar por otro modelo de la misma ficha. ¿Se acepta? | Aceptarlo. Si hay que deshacer, la reversión del paso 4 es una escritura a mano en Mongo (`$unset` de `equipmentModelId`/`identitySource` en `Z5tKK1rN`), con su propia compuerta, como excepción registrada a DEC-PROC-5. Anotarlo como pendiente P5 para otra spec. |
 | Qd3 | **Los datos de TEST quedan en la base.** `DELETE /device` (`devices.js:239-266`) borra la regla de guardado, las de alarma, las reglas, las credenciales MQTT y el equipo, pero **no** sus 869 063 registros en `data` ni su referencia en `sites.devices` de cr0002. ¿Se dejan? | Dejarlos («no borres nada»). Los datos quedan como historia, sin equipo. La referencia en `sites.devices` queda colgada igual que otras 4 que cr0002 ya tiene (`7DfyBBwb`, `RqF7935S`, `I1OyTPMm`, `28K4w6qV`). |
 | Qd4 | **Archivos de más de 100 MB.** El límite es `DOC_MAX_MB`, 100 MB por defecto (`equipmentdocs.js:18`). Si un PDF lo supera, la subida da «El archivo supera 100 MB». | Que Franco mire los tamaños antes del paso 3. Si alguno lo supera, se frena y se decide (subir `DOC_MAX_MB` en `app/.env` + reiniciar `node`, o comprimir el PDF). No me pidieron revisar Descargas, así que no lo hice. |
+
+### 0.1 Respuestas firmadas por Franco (2026-11-27)
+- **Qd1 → (b).** No se toca `wanomi-sim`. Se agrega una línea en `tools/device_simulator/README.md`: toda re-siembra lleva `SIM_MODEL_CUMMINS=cummins-c33d5` (paso 5).
+- **Qd2 → Sí.** El paso 4 se deshace solo con una escritura manual en Mongo, con compuerta propia → pendiente **P5** (§9).
+- **Qd3 → Sí.** Quedan los datos de TEST en `data` y su referencia en `sites.devices` de cr0002 → deuda **D1** (§9).
+- **Qd4 → resuelta.** A040D969 (`199506443-manual-de-servicio-power-comand-indio-…pdf`) pesa 3,7 MB y el manual de aplicación (`357509243-manual-generadores-cummins-…pdf`) 7,7 MB. Los 8 documentos están por debajo de 25 MB (el límite es 100 MB).
 
 ## 1 · Línea de base (recon 2026-11-27, producción, solo lectura)
 | Qué | Valor |
@@ -146,6 +152,12 @@ se revierte.
 | # | Qué | Mensaje |
 |---|---|---|
 | 0 | esta spec + P4 en F2c §13 | `Spec C4: carga real del Cummins C33D5 en producción` |
-| 1 | firma de Franco (respuestas Qd1–Qd4) | `Spec C4: firmas Qd1–Qd4` |
+| 1 | firma de Franco (respuestas Qd1–Qd4, P5, D1) | `Spec C4: firmas Qd1–Qd4` |
 | 2 | README del simulador (si Qd1 = b) | `Simulador: la re-siembra lleva SIM_MODEL_CUMMINS desde C4` |
 | 3 | cierre (valores del paso 6) | `Spec C4: cierre` |
+
+## 9 · Pendientes y deuda que deja C4
+| # | Qué | Evidencia | Estado |
+|---|---|---|---|
+| P5 | **No hay forma, por la API, de quitarle el modelo a un equipo de una ficha con modelos.** `PUT /device/identity` con modelo vacío da 400 por Q1 (`devices.js:44-47`) y `DELETE /equipmentmodels/:id` da 409 `MODEL_IN_USE` (`equipmentmodels.js:91`). Solo se puede cambiar por otro modelo de la misma ficha. | Recon de C4 (2026-11-27). | Abierto; va en otra spec. Para C4 (Qd2): se deshace con escritura manual en Mongo, con compuerta propia. |
+| D1 | **`sites.devices` de cr0002 apunta a equipos que ya no existen:** hoy 4 (`7DfyBBwb`, `RqF7935S`, `I1OyTPMm`, `28K4w6qV`); después del paso 1, 5 (se suma `zq9hU7nI`). `DELETE /device` (`devices.js:239-266`) no saca el dId del sitio. | Recon de C4 (2026-11-27). | Deuda; no se corrige en C4 (Qd3). |
