@@ -1,4 +1,4 @@
-# SPEC — C4 · Carga real del Cummins C33D5 en producción · 2026-11-27 · FIRMADA (Qd1–Qd4)
+# SPEC — C4 · Carga real del Cummins C33D5 en producción · 2026-11-27 · FIRMADA (Qd1–Qd4) · **CERRADA 2026-11-27**
 
 **Decisión que implementa:** DEC-REF-152 (Análisis de equipo). Cierra la serie F2b → F2c. El enunciado está en
 `spec_documentacion_fichas_f2c.md` §8. La condición de F2b es que el primer modelo real se cargue recién después
@@ -149,10 +149,20 @@ propio (Wanomi).
 - **Se verifica (Claude):** `Z5tKK1rN` con `equipmentModelId` `cummins-c33d5`, `identitySource` «instalador», sin
   `serialNumber`, y `profileId` sin cambios. Sus umbrales propios (`limitOverrides`) sin cambios.
 - **Reversión:** ver **Qd2**. No hay camino por la API.
+- **Resultado (2026-11-27 11:47 UTC): OK.**
+  - `Z5tKK1rN`: `equipmentModelId` `cummins-c33d5`, `identitySource` «instalador», **sin** `serialNumber`.
+  - Controladora `cummins-pcc1302`, sin cambios.
+  - `limitOverrides` ausente. No lo registré en el paso 0 para este equipo, pero el único camino del
+    `PUT /device/identity` que lo quita es `PROFILE_MISMATCH` + `clearProfile` (`devices.js:405-411`), y la
+    controladora es del modelo.
+  - Sigue publicando (último dato hace 28 s).
+  - `saverrules` 15 = EMQX 15; 0 sin regla en EMQX, 0 reglas sin fila, 0 sin equipo.
 
 ### Paso 5 · Simulador — Claude Code
 - Según Qd1. Con (b): una línea en `tools/device_simulator/README.md`, en su propio commit.
 - **Se verifica:** el simulador sigue publicando `Z5tKK1rN` (no se reinicia nada con (b)).
+- **Resultado:** README, punto 4 de «Configuración» (commit `a6970bb`). `wanomi-sim` no se tocó: sigue corriendo
+  desde 2026-11-26 23:36 UTC.
 
 ### Paso 6 · Verificación final — Claude Code, solo lectura
 | Qué | Esperado |
@@ -163,6 +173,33 @@ propio (Wanomi).
 | Simulador | último dato de `Z5tKK1rN` de hace < 2 min; TEST sin datos nuevos |
 | Reglas de guardado | Mongo 15 = EMQX 15; 0 huérfanas en los dos sentidos |
 | Regresión | tests de qa OK; `/fichas` y `/devices` en 200 |
+
+- **Resultado (2026-11-27 11:47 UTC): OK, todo como lo esperado.**
+  - `equipmentmodels` 1 · `equipmentsheets` 5 · `devices` 15 · `controllerprofiles` 1 · `equipmentdocs` 8 (8 publicados, 0 en la
+    papelera) · `manuals.files` 8.
+  - `cummins-c33d5` **completa**; ficha `cummins-pcc` **completa**.
+  - CR00061-CUMMINS: modelo `cummins-c33d5`, sin serie, controladora `cummins-pcc1302`. Último dato hace 4 s.
+  - TEST: último dato 00:59:21 UTC, total congelado en 869 446.
+  - `saverrules` 15 = EMQX 15, 0 huérfanas en los dos sentidos. cr0002: 5 referencias colgadas (D1).
+  - Tests de qa OK (`reliability.test.js` 12 OK, `reliability.itest.js`, `ruleQuality.itest.js`).
+  - `/fichas` y `/devices` en 200 en producción y P2.
+  - `wanomi-sim` y `wanomi-edge`: 0 errores en las últimas 300 líneas.
+
+## Cierre de C4 (2026-11-27)
+Primer modelo real en producción: **Cummins C33D5** (`cummins-c33d5`), con su documentación **completa**
+(8 manuales publicados), asignado a **CR00061-CUMMINS**. El equipo de prueba TEST se borró. Quedan abiertos
+**P5** (no se puede quitar el modelo de un equipo por la API), **P6** (TEST2) y la deuda **D1** (referencias
+colgadas en cr0002). Sobre la marcha apareció y se resolvió **Dc8** (F2c).
+
+| Commit | Qué |
+|---|---|
+| `7d95d96` | Spec C4 + P4 en F2c §13 |
+| `32714c2` | Firmas Qd1–Qd4, P5, D1 |
+| `0e704e5` | Paso 1 por la UI, resultado y P6 (TEST2) |
+| `66c489e` · `2e1d30f` | Dc8 (código · spec F2c): cambio de tipo de un manual no publicado |
+| `c1fa7c3` | Resultado del paso 3 |
+| `a6970bb` | Paso 5: README del simulador (`SIM_MODEL_CUMMINS`) |
+| este commit | Resultados de los pasos 4 a 6 y cierre |
 
 ## 4 · Campos que entran / salen / mutan
 Ningún cambio de código ni de esquema.

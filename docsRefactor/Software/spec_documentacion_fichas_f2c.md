@@ -1,4 +1,4 @@
-# SPEC — F2c · Documentación de fichas: Modelos y Manuales en la UI · 2026-11-26 · FIRMADA (Dc1–Dc6)
+# SPEC — F2c · Documentación de fichas: Modelos y Manuales en la UI · 2026-11-26 · FIRMADA (Dc1–Dc8) · **CERRADA 2026-11-27**
 
 **Decisión que implementa:** DEC-REF-152 (Qa3, Qa8, Qa11, Qa12) sobre la base de F2b
 (`spec_modelos_documentos_equipo.md`, cerrada 2026-11-26) + firmas de Franco **Qc1–Qc6** y respuestas al
@@ -9,6 +9,11 @@ candado de C0 (2026-11-26). Rama: `feature/analisis-equipos`.
 publicado, descarga con axios) · C3 «Crear modelo» en una ventana dentro del alta · C4 carga real del C33D5
 en producción (al final, con su propia compuerta; acá solo enunciado). **Sin extractor de PDF** (va en F2d).
 **Solo superadmin** crea, sube y cambia estados (Qc2).
+
+**F2c CERRADA (2026-11-27).** C1a–C3 cerrados (abajo). **Dc8** (cambio de tipo de un manual no publicado)
+apareció durante C4 y quedó en producción: código `66c489e`, spec `2e1d30f`. **C4** (carga real del Cummins C33D5)
+cerrada con su propia spec: `spec_carga_c33d5_c4.md`, commits `7d95d96` · `32714c2` · `0e704e5` · `c1fa7c3` ·
+`a6970bb` + cierre. Pendientes que pasan a otras specs: P1–P5 (§13) y P6 / D1 (§9 de la spec C4).
 
 **Estado (2026-11-27): C1a, C1, C2 y C3 CERRADOS** — revisión visual de Franco en P2 OK; datos `zz-prueba`
 limpiados y verificados en Mongo de P2; tests de qa OK; conteos de producción sin cambios (modelos 0 · fichas 5 ·
