@@ -46,6 +46,7 @@ app.use("/api", require("./routes/equipmentsheets.js"));  // D-4 montaje permane
 app.use("/api", require("./routes/controllerprofiles.js"));  // spec_perfiles_controladora (Franco 2026-10-20)
 app.use("/api", require("./routes/equipmentmodels.js"));  // spec_modelos_documentos_equipo B2 (DEC-REF-152 · Qa12)
 app.use("/api", require("./routes/equipmentdocs.js"));  // spec_modelos_documentos_equipo B3b (GridFS + busboy, P2)
+app.use("/api", require("./routes/analysis.js"));  // spec_analisis_f4_f5 F4b (DEC-REF-152 · Qa6) — análisis de equipo con caché 1 h
 app.use("/api", require("./routes/operators.js"));  // DEC-REF-97 D-3 (#72) — operator por API; cierra la pata de alta directa en Mongo de BACKLOG-TENANT-11
 app.use("/api", require("./routes/panellayouts.js"));  // DEC-REF-101 D-8 (#76) — Panel diseñable por usuario (layout+settings en Mongo)
 app.use("/api", require("./routes/qa.js"));  // DEC-REF-140 — API de lectura /api/qa/* (Supervisor de Calidad): overview/inventory/findings/mute + proxy backtest
