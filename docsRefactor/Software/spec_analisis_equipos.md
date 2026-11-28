@@ -169,8 +169,8 @@ Leyenda: **Existe** = ya está en la plataforma · **Calculable** = los datos ya
 - **Qa1 — FIRMADA con cambio:** pestaña nueva **Análisis**. Dentro, botón **"Análisis gráfico"** que lleva al gráfico actual con las mismas funciones; se agrega **selección múltiple de equipos** para comparar variables de un mismo equipo o de equipos distintos.
 - **Qa2:** resuelta 2026-11-24 (3D propio con render profesional + despiece 2D real).
 - **Qa3, Qa4, Qa5, Qa9, Qa10, Qa11 — FIRMADAS** según recomendación.
-- **Qa6 — en discusión:** Franco propone calcular al abrir la sección en lugar de un horario fijo.
-- **Qa7 — en discusión:** Franco pregunta por qué no incluir MTBF/vida restante en la v1.
+- **Qa6 — FIRMADA (Franco, 2026-11-28; reemplaza «precalculados diarios»):** el análisis **se calcula al abrir**, sobre el **período elegido**, y se guarda en **caché 1 h por equipo y período**. La banda habitual va siempre sobre 30 días (Qa5, Qf2 de la spec F4/F5).
+- **Qa7 — FIRMADA (Franco, 2026-11-25; registrada en DEC-REF-152):** MTBF visible solo con **≥ 5 fallas definidas, sobre horas de motor**; si no, «datos insuficientes (N de 5)». Vida restante **fuera de la v1**. «Falla definida» = código de tipo parada (Qf5, spec F4/F5).
 - **Qa8 — REEMPLAZADA por regla de Franco:** la ficha es donde todo nace. Para agregar un equipo se elige una ficha existente o se crea una; la ficha determina **modelo y controladora**; crearla **exige cargar la documentación del fabricante** del equipo y modelo.
 
 ## 11 · Veredicto F0 (informe 2026-11-25 13:20)
