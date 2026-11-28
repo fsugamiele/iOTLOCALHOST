@@ -154,6 +154,44 @@ inmediatamente después de F4q1, sin pausa. Si se demora más de un día, se le 
 
 **Prueba en P2:** el pack resuelto de una ficha `zz-prueba` lleva el `when` traducido. El widget conserva la línea.
 
+**Resultado de F4q2 (2026-11-28, commit `639f043`).**
+- **P2, 8 de 8 OK** (`resolveRule` y `resolvePacksForRead` con ficha y pack `zz-prueba`):
+  - Regla D con `limitRef` a un límite `'running'` → `condition.when = {rpm, gt, 300}`.
+  - Regla cruzada → `AND` con `rpm > 300` delante de la hoja. `validateCrossTree` la acepta.
+  - `when` objeto (como GEN) → igual que antes. Límite sin `when` → sin cambios.
+  - Ficha sin `autonomy` (en memoria) → la regla D y la cruzada quedan **sin resolver, con motivo**.
+  - El supervisor de calidad (`resolvePacksForRead`) traduce igual.
+  - El widget conserva la línea `'running'` y saltea la de objeto (`thresholdsFrom`).
+- **El riesgo H1, visto en vivo en P2:** el `PUT` del pack de prueba disparó un reload en caliente en el edge de P2
+  **antes** de reiniciarlo, con el `limitRef` viejo en memoria. Ese proceso **descartó la cruzada** («forma
+  inválida — Hay una condición que no se reconoce»): con el código viejo, `'running'` genera una hoja sin variable.
+  Después del reinicio, con F4q2, la misma regla cargó y quedó vigilando. Es la falla que describía el riesgo de
+  F4q1: queda demostrada y cerrada.
+- **Detalle de alarma (`alarms.js:1298`):** se verificó leyendo el código, con la misma condición que
+  `sheetCascade` (que sí se probó). En P2 no hay alarmas de esa ficha para probarlo por la ruta.
+- **Limpieza de P2:** pack, ficha, 4 `rule_snapshots` y 1 `ruletransitions` `zz-prueba` borrados y verificados en
+  Mongo. Se reiniciaron `node-p2` y `wanomi-edge-p2`.
+- **Producción, el mismo día que F4q1 (cierra el riesgo H1):**
+  - Huellas de las 71 reglas resueltas **antes** (con el `limitRef` viejo) y **después** del reinicio de `node`,
+    `wanomi-edge` y `wanomi-qa` (2026-11-28 16:53 UTC): **71 = 71, 0 distintas, 0 descartadas**.
+  - Log del edge sin «descartada»; los 6 packs cargados. El supervisor de calidad, escuchando.
+  - Tests de qa OK; `/fichas`, `/devices` e `/history` en 200. El simulador sigue publicando.
+  - Conteos sin cambios. Límites `'running'` en producción: **0**, así que todavía no cambió nada del motor.
+
+**Compuerta de F4q3, ampliada (Franco, 2026-11-28).** El motor **no** descarta el transitorio de arranque: Qh1 es
+solo del análisis. Antes de que Franco cargue los `when`:
+- **Backtest de las 4 reglas (A0, A1, GE-04 y GE-07)**, no solo de GE-04, simulando `when: 'running'` sobre los
+  últimos 30 días.
+- **Para cada una:**
+  - disparos totales;
+  - cuántos caen dentro de `max(frecuencia, 15 s)` desde un arranque;
+  - si la regla exige duración sostenida (`graceSec`).
+
+  Hoy: A0 `graceSec` 420 s; **GE-04 `graceSec` 0**, dispara apenas cruza.
+- **Si alguna dispararía en los arranques:** proponer el ajuste (duración mínima en la regla) como pregunta para
+  firmar, **antes** de cargar.
+- **Además, como estaba:** 0 alarmas abiertas en las 4 reglas. Hoy hay 0 alarmas abiertas en total.
+
 ### F4qUI · Casilla «Solo con el grupo en marcha» (Qg3)
 - En el editor de límites de la ficha (`app/pages/fichas.vue`, junto a `:659` y `:803`) y en el de la controladora
   (`app/components/fichas/ControllerProfiles.vue`): una casilla por límite, «Solo con el grupo en marcha».
