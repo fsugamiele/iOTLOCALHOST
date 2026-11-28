@@ -40,13 +40,22 @@ t('percentil con interpolación lineal', () => {
   assert.strictEqual(A.percentil([], 0.5), null);
 });
 
-t('banda: solo lecturas en marcha; menos de 30 → sin banda', () => {
+t('banda: solo lecturas en marcha estable (Qi2); menos de 30 → sin banda', () => {
   const vals = Array.from({ length: 100 }, (_, i) => i);
   const s = serie(vals), ints = [{ t0: T0 + 50 * M, t1: T0 + 100 * M }];
-  const b = A.banda(s, ints);
-  assert.strictEqual(b.n, 50); cerca(b.p5, 52.45); cerca(b.p95, 96.55);
-  assert.strictEqual(A.banda(s, [{ t0: T0, t1: T0 + 10 * M }]).p5, null);
-  assert.strictEqual(A.banda(s, null).n, 100);   // sin variable de marcha en la ficha: todas
+  // freq 60 → margen 60 s: se descartan la lectura de 50 min (arranque) y la de 99 min (parada) → quedan 51..98
+  const b = A.banda(s, ints, { freqS: 60 });
+  assert.strictEqual(b.n, 48); assert.strictEqual(b.descartadas, 2); cerca(b.p5, 53.35); cerca(b.p95, 95.65);
+  assert.strictEqual(A.banda(s, [{ t0: T0, t1: T0 + 10 * M }], { freqS: 60 }).p5, null);
+  const sin = A.banda(s, null);   // sin variable de marcha en la ficha: todas, sin descartar
+  assert.strictEqual(sin.n, 100); assert.strictEqual(sin.descartadas, 0);
+});
+
+t('banda (Qi2): un transitorio de arranque en 0 no baja el p5', () => {
+  // 40 lecturas en marcha: la primera (arranque) y la última (parada) en 0, el resto en 250
+  const v = [0, ...Array(38).fill(250), 0];
+  const b = A.banda(serie(v), [{ t0: T0, t1: T0 + 40 * M }], { freqS: 60 });
+  assert.strictEqual(b.p5, 250); assert.strictEqual(b.descartadas, 2);
 });
 
 t('superaciones: veces, minutos, última y extremo (límite «siempre»)', () => {
@@ -108,6 +117,14 @@ t('deriva: por debajo, % respecto del borde y días seguidos', () => {
 t('deriva: sin banda o sin lecturas → null', () => {
   assert.strictEqual(A.deriva(serie([1]), null, { p5: null, p95: null }), null);
   assert.strictEqual(A.deriva([], null, { p5: 1, p95: 2 }), null);
+});
+
+t('deriva (Qi2): los transitorios de arranque y parada no cuentan', () => {
+  // en marcha de 1 a 5 min; lecturas 0 (arranque, 1 min), 260, 260, 0 (parada, 4 min). Sin Qi2 la mediana
+  // daría 130 («debajo»); con Qi2 quedan solo los 260 → dentro de la banda.
+  const s = serie([0, 0, 260, 260, 0, 0]);
+  const r = A.deriva(s, [{ t0: T0 + M, t1: T0 + 5 * M }], { p5: 240, p95: 325 }, { label: 'La presión de aceite', freqS: 60 });
+  assert.strictEqual(r.estado, 'dentro'); assert.strictEqual(r.mediana, 260);
 });
 
 t('pareto: activaciones, orden por veces y código (empates), nombres y paradas (Qf5)', () => {

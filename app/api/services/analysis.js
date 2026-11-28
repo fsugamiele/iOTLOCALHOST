@@ -63,13 +63,16 @@ function percentil(ord, p) {
   return ord[lo] + (ord[hi] - ord[lo]) * (i - lo);
 }
 
-// Qa5/Qf2 — banda habitual p5–p95 de las lecturas EN MARCHA (intervalos = null: sin variable de marcha en la
-// ficha → todas, y el llamador lo avisa). Menos de `minN` lecturas → sin banda.
-function banda(serie, intervalos, { minN = 30 } = {}) {
-  const vals = (serie || []).filter((x) => typeof x.v === 'number' && Number.isFinite(x.v) && (!intervalos || dentro(x.t, intervalos)))
-    .map((x) => x.v).sort((a, b) => a - b);
-  if (vals.length < minN) return { n: vals.length, p5: null, p95: null };
-  return { n: vals.length, p5: percentil(vals, 0.05), p95: percentil(vals, 0.95) };
+// Qa5/Qf2 — banda habitual p5–p95 de las lecturas EN MARCHA ESTABLE (Qi2: sin la ventana de arranque ni la
+// lectura de la parada, igual que las superaciones). intervalos = null: sin variable de marcha en la ficha →
+// todas, y el llamador lo avisa. Menos de `minN` lecturas → sin banda.
+function banda(serie, intervalos, { minN = 30, freqS, margenS } = {}) {
+  const num = (serie || []).filter((x) => typeof x.v === 'number' && Number.isFinite(x.v));
+  const est = intervalos ? estable(intervalos, num.map((x) => ({ t0: x.t })), { freqS, margenS }) : null;
+  const vals = num.filter((x) => !est || dentro(x.t, est.intervalos)).map((x) => x.v).sort((a, b) => a - b);
+  const descartadas = est ? est.descartadas : 0;
+  if (vals.length < minN) return { n: vals.length, p5: null, p95: null, descartadas };
+  return { n: vals.length, p5: percentil(vals, 0.05), p95: percentil(vals, 0.95), descartadas };
 }
 
 const CMP = { lt: (v, x) => v < x, lte: (v, x) => v <= x, gt: (v, x) => v > x, gte: (v, x) => v >= x };
@@ -132,10 +135,13 @@ const mediana = (a) => { const o = [...a].sort((x, y) => x - y); return o.length
 
 // Deriva: mediana en marcha de los últimos 7 días contra la banda habitual. Fuera de la banda → % respecto del
 // borde que cruza y «desde hace N días» (días seguidos, contando hacia atrás desde el último, con mediana
-// diaria fuera del mismo lado). Día calendario en la hora local (tzMin, Argentina = -180).
-function deriva(serie7d, intervalos, b, { label = 'La variable', tzMin = -180 } = {}) {
+// diaria fuera del mismo lado). Día calendario en la hora local (tzMin, Argentina = -180). Solo marcha estable (Qi2).
+function deriva(serie7d, intervalos, b, { label = 'La variable', tzMin = -180, freqS, margenS } = {}) {
   if (!b || b.p5 === null) return null;
-  const vals = (serie7d || []).filter((x) => typeof x.v === 'number' && (!intervalos || dentro(x.t, intervalos)));
+  const num = (serie7d || []).filter((x) => typeof x.v === 'number' && Number.isFinite(x.v));
+  // Qi2 — misma marcha estable que la banda.
+  const est = intervalos ? estable(intervalos, num.map((x) => ({ t0: x.t })), { freqS, margenS }).intervalos : null;
+  const vals = num.filter((x) => !est || dentro(x.t, est));
   if (!vals.length) return null;
   const med = mediana(vals.map((x) => x.v));
   const lado = med < b.p5 ? 'debajo' : med > b.p95 ? 'encima' : null;
