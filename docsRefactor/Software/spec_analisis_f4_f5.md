@@ -118,6 +118,32 @@ archivo:línea en §1.
 **Prueba en P2:** una ficha `zz-prueba` con y sin `autonomy.runningVariable`, un perfil `zz-prueba` con `when`, guardar
 y releer. Un valor inválido da 400.
 
+**Resultado de F4q1 (2026-11-28, commit `bb01b5b`):** pruebas en P2 por la API real, **18 de 18 OK**.
+- **Ficha:**
+  - `'running'` con variable de marcha → 200, y se conserva al releer.
+  - Sin `autonomy` → 400 «when 'running' exige autonomy.runningVariable en la ficha».
+  - `'otra cosa'` → 400.
+  - `when` objeto (como GEN) → 200; con una variable inexistente → 400, como antes.
+  - Un `PUT` parcial que quita `autonomy` dejando un límite `'running'` → 400.
+- **Perfil:**
+  - `'running'` → 200, y se conserva al releer.
+  - `'x'` → 400.
+  - Sobre una ficha sin variable de marcha → 400.
+  - Sin `when` → 200.
+- **Umbral propio del equipo** con `when` → 400 «when solo admite 'running' y solo en el perfil»; sin `when` → 200.
+- **Regresión:** las 3 fichas reales de P2, guardadas sin cambios → 200.
+- Se reinició **solo `node-p2`**. Datos `zz-prueba` limpiados y verificados en Mongo de P2.
+
+**Riesgo de despliegue (H1, Franco 2026-11-28):** producción y P2 comparten `./app/` (deuda H1 de
+`spec_modelos_documentos_equipo.md` §13). Si `node` de producción se reinicia por cualquier motivo, por ejemplo un
+corte de luz, **arranca con F4q1 sin F4q2**. Si en ese lapso alguien guardara un `when: 'running'` (solo por la API,
+porque no hay UI hasta F4qUI):
+- `limitRef` copiaría la cadena a la regla y el motor la dejaría **«no evaluable»**: la regla no dispara;
+- los widgets y el detalle de alarma saltearían esa línea.
+
+Hoy no hay ningún `'running'` cargado, así que un reinicio solo no rompe nada. **Mitigación:** F4q2 va
+inmediatamente después de F4q1, sin pausa. Si se demora más de un día, se le avisa a Franco.
+
 ### F4q2 · `when: 'running'` en el motor y en los widgets (según Qg1 y Qg2)
 | Archivo | Cambio |
 |---|---|
