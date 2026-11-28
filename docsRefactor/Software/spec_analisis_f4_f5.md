@@ -197,6 +197,20 @@ Funciones de `analysis.js`:
 - **`proximaCarga(serieFuel, tanque)`:** consumo diario medio, descontando las subidas (recargas), y días = nivel
   actual / consumo diario.
 
+**Respuestas firmadas por Franco al revisar F4a (2026-11-28):**
+- **Qh1 — los transitorios de arranque y parada no cuentan.** En cada intervalo en marcha se descarta una ventana
+  de `margenS` desde el arranque, **en tiempo** (default `max(frecuencia de envío, 15 s)`), y la **lectura de la
+  parada** (la última del intervalo). Lo hace `estable()`, y `superaciones()` informa `descartadas`. Rige para los
+  límites con `when: 'running'`.
+  - Contra producción (30 días): las superaciones del aceite < 200 kPa en marcha bajan de **13** (transitorios de
+    1 min en 0 kPa) a **1** real (7 min, mínimo 77 kPa), con 26 lecturas descartadas.
+- **Qh2 — el consumo diario se calcula sobre el tiempo con dato** (suma de tramos). Solo cuentan las bajas entre
+  lecturas sin hueco, y `minPaso = 0`. Con una cobertura de combustible < 50 %, el resultado lleva
+  `bajaCobertura: true` para que la UI lo avise.
+  - Contra producción: cobertura 23,7 % → `bajaCobertura` y ≈ 3 días.
+- **«Última»** = el inicio de la última superación (no el de la última lectura violada).
+- **Resultado:** commit `2616547`. 22 pruebas OK en el contenedor `node`.
+
 ### F4b · API de análisis + caché
 | Archivo | Cambio |
 |---|---|
@@ -316,5 +330,6 @@ con el mismo `PUT` sin `when`.
 ## 9 · Pendientes fuera de F4/F5
 | # | Pendiente | Evidencia | Estado |
 |---|---|---|---|
-| S1 | **Frecuencia de fallas del simulador.** Con 6 paradas en unas 14,5 h de motor en 30 días, el MTBF da ≈ 2,4 h. En una demo se lee como un grupo malo. | Recon F4/F5: fallas y `run_hours` de CR00061-CUMMINS (Qf5). | Abierto; va en otra spec (el simulador). |
+| S1 | **Frecuencia de fallas del simulador.** 6 paradas en 44 h de motor en 30 días (suma de incrementos del horómetro, `horasMotor`): MTBF ≈ **7,3 h**. En una demo se lee como un grupo malo. *Corrige el ≈ 2,4 h de la primera versión, que restaba máximo − mínimo del horómetro sin ver sus caídas (S3).* | Corrida de F4a contra CR00061-CUMMINS, 2026-11-28 (Qf5). | Abierto; va en otra spec (el simulador). |
 | S2 | **Cobertura del simulador:** el 71 % de los últimos 30 días sin dato, por caídas. La banda y el MTBF salen sobre el 29 % restante. | Recon F4/F5 (huecos de hasta 4,5 días). | Abierto; ligado a `ops_recovery_post_reboot` (el simulador no se recupera solo tras un corte). |
+| S3 | **El horómetro del simulador no persiste entre reinicios:** `run_hours` vuelve atrás **9 veces** en 30 días. `horasMotor` ignora esas caídas y las cuenta (`caidas`). Con datos reales, una caída que no sea el desborde del PCC (6553,5 h) sería un hallazgo. | Corrida de F4a contra CR00061-CUMMINS, 2026-11-28. | Abierto; va con S1 (el simulador). |
