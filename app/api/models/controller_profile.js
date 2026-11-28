@@ -14,6 +14,9 @@ const ProfileLimitSchema = new Schema({
   value:    { type: Number, required: true },
   unit:     { type: String },
   source:   { type: String, required: true },   // cita obligatoria (manual, código, decisión)
+  // spec_analisis_f4_f5 F4q1 (Qf4) — el límite solo vale con el grupo en marcha (variable de marcha de la FICHA).
+  // Sin el campo, siempre. Sin esta línea Mongoose lo descartaría al guardar (esquema estricto).
+  when:     { type: String, enum: ['running'] },
 }, { _id: false });
 
 const FaultCodeSchema = new Schema({

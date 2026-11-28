@@ -56,8 +56,12 @@ function validateVariable(v, i) {
     }
     if (l.when != null) {
       const w = l.when;
-      if (typeof w !== 'object' || !w.variable || !w.op || w.value === undefined) return `${lw}: when debe ser {variable, op, value}`;
-      if (!['lt', 'lte', 'gt', 'gte', 'eq', 'neq'].includes(w.op)) return `${lw}: when.op inválido '${w.op}'`;
+      // spec_analisis_f4_f5 F4q1 (Qf4) — 'running' = la variable de marcha de la ficha (autonomy.runningVariable >
+      // runningThreshold); se valida contra la ficha en validateSheetContent. Si no, el objeto de siempre.
+      if (w !== 'running') {
+        if (typeof w !== 'object' || !w.variable || !w.op || w.value === undefined) return `${lw}: when debe ser 'running' o {variable, op, value}`;
+        if (!['lt', 'lte', 'gt', 'gte', 'eq', 'neq'].includes(w.op)) return `${lw}: when.op inválido '${w.op}'`;
+      }
     }
   }
   // Orden warning/trip por sentido: gt → warning < trip ; lt → warning > trip.
@@ -86,7 +90,11 @@ function validateSheetContent(sheet) {
     seen.add(v.name);
   }
   for (const v of vars) for (const l of (v.limits || [])) {
-    if (l && l.when && !seen.has(l.when.variable)) return `variables (${v.name}): when.variable '${l.when.variable}' no existe en la ficha`;
+    if (l && l.when === 'running') {
+      const a = sheet.autonomy;
+      if (!a || !a.runningVariable) return `variables (${v.name}): when 'running' exige autonomy.runningVariable en la ficha`;
+      if (!seen.has(a.runningVariable)) return `variables (${v.name}): autonomy.runningVariable '${a.runningVariable}' no existe en la ficha`;
+    } else if (l && l.when && !seen.has(l.when.variable)) return `variables (${v.name}): when.variable '${l.when.variable}' no existe en la ficha`;
   }
   const a = sheet.autonomy;
   if (a && a.fuelVariable) {

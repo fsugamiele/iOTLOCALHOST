@@ -24,7 +24,7 @@ function publishEdgeReload(context) {
 }
 
 // Límites (perfil o equipo): variable de la ficha, kind/op válidos, número, fuente citada.
-function validateLimits(limits, sheetVars, where) {
+function validateLimits(limits, sheetVars, where, sheet) {
   if (limits == null) return null;
   if (!Array.isArray(limits)) return `${where}: limits debe ser una lista`;
   for (const l of limits) {
@@ -33,6 +33,11 @@ function validateLimits(limits, sheetVars, where) {
     if (!OPS.includes(l.op)) return `${where}: op debe ser lt/lte/gt/gte (${l.variable})`;
     if (!Number.isFinite(Number(l.value))) return `${where}: valor no numérico (${l.variable})`;
     if (!l.source || !String(l.source).trim()) return `${where}: falta la fuente del límite (${l.variable}) — no se cargan umbrales sin cita`;
+    // F4q1 (Qf4) — solo el perfil admite when, y solo 'running', que exige la variable de marcha en la ficha.
+    if (l.when != null) {
+      if (where !== 'perfil' || l.when !== 'running') return `${where}: when solo admite 'running' y solo en el perfil (${l.variable})`;
+      if (!sheet || !sheet.autonomy || !sheet.autonomy.runningVariable) return `${where}: when 'running' exige autonomy.runningVariable en la ficha (${l.variable})`;
+    }
   }
   const dup = new Set();
   for (const l of limits) {
@@ -76,7 +81,8 @@ router.put("/controllerprofiles/:profileId", checkAuth, async (req, res) => {
     if (!p || !p.deviceType || !p.model) return res.status(400).json({ status: "error", error: "profile.deviceType y profile.model son requeridos" });
     const vars = await sheetVarsOf(p.deviceType);
     if (!vars) return res.status(400).json({ status: "error", error: `no existe la ficha ${p.deviceType}` });
-    const errL = validateLimits(p.limits || [], vars, 'perfil');
+    const sheetAuto = await EquipmentSheet.findOne({ deviceType: p.deviceType }).select('autonomy').lean();   // F4q1
+    const errL = validateLimits(p.limits || [], vars, 'perfil', sheetAuto);
     if (errL) return res.status(400).json({ status: "error", error: errL });
     const badU = (p.unavailable || []).filter((v) => !vars.has(v));
     if (badU.length) return res.status(400).json({ status: "error", error: `unavailable: variables que no están en la ficha: ${badU.join(', ')}` });
