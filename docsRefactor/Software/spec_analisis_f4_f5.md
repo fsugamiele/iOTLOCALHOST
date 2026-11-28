@@ -245,6 +245,36 @@ Lecturas de `analysisData.js`:
   - `combustible`: próxima carga.
   - `cache` y `computedAt`.
 
+**Respuestas firmadas por Franco al revisar F4b (2026-11-28) y resultado** (commits `bd66d05` Qi2 y `6804c5f` F4b):
+- **Alcance del superadmin:** `resolveScopedDIds` le devuelve **la lista de todos los equipos** (`scope.js:52`:
+  `scopeFilterFor` → `{}`; `:206`: `Device.distinct('dId')`). No hizo falta adaptarlo.
+- **Qi1:** `fault_code` y `run_hours` por defecto. La ficha puede cambiarlos con `analysis.faultVariable` /
+  `analysis.hoursVariable`. El default por nombre queda como hallazgo **H-F4-1** (§9).
+- **Qi2:** la ventana de Qh1 también se descarta en la **banda** y en la **deriva**. 24 pruebas OK. En
+  producción, la banda del aceite (simulando F4q3 en memoria) usa 3 148 lecturas en lugar de 3 174, y p5/p95
+  quedan en 240 / 324,6 kPa.
+- **Qi3:** sin cambios. Hasta F4q3, los límites cuentan siempre.
+- **Qi4:** la banda (y la deriva) solo se calculan para variables con al menos un límite `when: 'running'`.
+  Pendiente **S4** (§9).
+- **Verificación (`tools/analysis_check.js`, producción, solo lectura):** CR00061-CUMMINS en 24 h, 7 d y 30 d.
+  Coinciden **todos** los números (lecturas por variable, activaciones, paradas, horas de motor). Con
+  `CHECK_WHEN=oil_pressure,coolant_temp,rpm` (F4q3 simulado en memoria) coinciden también n, p5 y p95 de las 3
+  bandas.
+- **Tiempos sin caché:** 395–582 ms. El resultado pesa ~8 KB.
+- **P2 (API real), todo OK:**
+  - período inválido → 400 `BAD_PERIOD`;
+  - superadmin → 200 con datos, incluso de un equipo sin sitio de otro usuario;
+  - noc fuera de alcance → `null`, dentro de alcance → el mismo resultado;
+  - equipo inexistente → `null`;
+  - `miss` → `hit`; cambiar un límite de la ficha → `miss`; volverlo a su valor → `hit`; otro período → `miss`;
+  - TTL a 60 min; índices `dId_1_period_1_huella_1` (único) y `expiresAt_1` (TTL 0);
+  - equipo simulado → `simulado: true`.
+
+  P2 no tiene telemetría: ahí se probaron el contrato, los permisos y la caché, y los números se verificaron
+  contra producción. Datos `zz-prueba` limpiados y verificados en Mongo de P2.
+- **Producción:** `node` reiniciado una vez. `/api/analysis` sin token → 401; colección `analysiscaches` creada
+  con sus índices y 0 documentos; `/fichas`, `/devices` e `/history` en 200; tests de qa OK; conteos sin cambios.
+
 ### F5a · «Análisis gráfico» con varios equipos (Qa1, Qf7, Qg5)
 | Archivo | Cambio |
 |---|---|
@@ -332,4 +362,6 @@ con el mismo `PUT` sin `when`.
 |---|---|---|---|
 | S1 | **Frecuencia de fallas del simulador.** 6 paradas en 44 h de motor en 30 días (suma de incrementos del horómetro, `horasMotor`): MTBF ≈ **7,3 h**. En una demo se lee como un grupo malo. *Corrige el ≈ 2,4 h de la primera versión, que restaba máximo − mínimo del horómetro sin ver sus caídas (S3).* | Corrida de F4a contra CR00061-CUMMINS, 2026-11-28 (Qf5). | Abierto; va en otra spec (el simulador). |
 | S2 | **Cobertura del simulador:** el 71 % de los últimos 30 días sin dato, por caídas. La banda y el MTBF salen sobre el 29 % restante. | Recon F4/F5 (huecos de hasta 4,5 días). | Abierto; ligado a `ops_recovery_post_reboot` (el simulador no se recupera solo tras un corte). |
+| S4 | **Banda «en reposo» de la tensión de batería**, para detectar el desgaste de la batería. Qi4 deja la banda solo para variables con límites `when: 'running'`. | Firma de Qi4, 2026-11-28. | Abierto; fuera de F4/F5. |
+| H-F4-1 | **Hallazgo DEC-PROC-3:** las variables del código de falla y del horómetro se toman por nombre por defecto (`fault_code`, `run_hours`; `analysisData.js`). La ficha puede cambiarlas (`analysis.faultVariable` / `analysis.hoursVariable`), pero no hay UI para eso. `alarms.js:1257` ya hardcodeaba `'fault_code'`. | Qi1, 2026-11-28. | Registrado; se resuelve si se suma el campo a la UI de Fichas. |
 | S3 | **El horómetro del simulador no persiste entre reinicios:** `run_hours` vuelve atrás **9 veces** en 30 días. `horasMotor` ignora esas caídas y las cuenta (`caidas`). Con datos reales, una caída que no sea el desborde del PCC (6553,5 h) sería un hallazgo. | Corrida de F4a contra CR00061-CUMMINS, 2026-11-28. | Abierto; va con S1 (el simulador). |
