@@ -107,6 +107,18 @@ function inheritTexts(rule, sheetsByType, lt) {
   return rule;
 }
 
+// spec_analisis_f4_f5 F4q2 (Qf4 · Qg1) — when 'running' = la variable de marcha de la FICHA del límite
+// (autonomy.runningVariable > runningThreshold). Devuelve el when como objeto {variable, op, value}, que es lo que
+// evalúa el motor (ruleEngine.js:132-136), o null si la ficha no tiene variable de marcha (la validación de
+// F4q1 lo impide al guardar; si igual pasa, la regla queda sin resolver: nunca un umbral inventado).
+function whenDe(lim, sheet) {
+  if (!lim || !lim.when) return undefined;
+  if (lim.when !== 'running') return lim.when;                      // objeto de siempre (ficha GEN)
+  const a = sheet && plain(sheet.autonomy);
+  if (!a || !a.runningVariable) return null;
+  return { variable: a.runningVariable, op: 'gt', value: Number(a.runningThreshold) || 0 };
+}
+
 // resolveRule(rule, sheets) → { rule: copia resuelta, unresolved: [motivo] }
 // D:    condition.value ← límite; condition.when ← límite.when (el motor lo evalúa).
 // hoja: condition.value ← límite; si el límite tiene `when` → la hoja pasa a
@@ -139,7 +151,9 @@ function resolveRule(rule0, sheetsByType) {
   };
   if (rule.condition && rule.condition.limitRef) {
     const lim = resolveCond(rule.deviceType, rule.variable, rule.condition);
-    if (lim && lim.when) rule.condition.when = lim.when;
+    const w = whenDe(lim, getSheet(sheetsByType, rule.deviceType));
+    if (w === null) unresolved.push(`${rule.deviceType}/${rule.variable}: when 'running' sin variable de marcha en la ficha`);
+    else if (w) rule.condition.when = w;
   }
   if (rule.type === 'cross' && rule.crossExpr) {
     const walk = (n) => {
@@ -147,9 +161,11 @@ function resolveRule(rule0, sheetsByType) {
       if (Array.isArray(n.children)) { n.children = n.children.map(walk); return n; }
       if (n.condition && n.condition.limitRef && n.deviceType && n.variable) {
         const lim = resolveCond(n.deviceType, n.variable, n.condition);
-        if (lim && lim.when) {
+        const w = whenDe(lim, getSheet(sheetsByType, n.deviceType));
+        if (w === null) unresolved.push(`${n.deviceType}/${n.variable}: when 'running' sin variable de marcha en la ficha`);
+        else if (w) {
           return { op: 'AND', children: [
-            { deviceType: n.deviceType, variable: lim.when.variable, condition: { op: lim.when.op, value: lim.when.value } },
+            { deviceType: n.deviceType, variable: w.variable, condition: { op: w.op, value: w.value } },
             n,
           ] };
         }
@@ -212,7 +228,7 @@ async function resolvePacksForRead(packs, db) {
     }
     return packs;
   }
-  const sheets = await db.collection('equipmentsheets').find({}).project({ deviceType: 1, variables: 1 }).toArray();
+  const sheets = await db.collection('equipmentsheets').find({}).project({ deviceType: 1, variables: 1, autonomy: 1 }).toArray();   // F4q2: when 'running'
   const by = new Map(sheets.map(s => [s.deviceType, s]));
   for (const p of packs) {
     p.rules = (p.rules || []).map(r => {

@@ -1295,7 +1295,7 @@ async function buildDetailV2({ notifFilter, notif, fireEvent, events, kindOf, fi
     const out = [];
     for (const l of (x.limits || [])) {
       if (!l || !['warning', 'trip'].includes(l.kind) || typeof l.value !== 'number') continue;
-      if (l.when) continue;   // límite que solo vale en cierto estado del equipo: no es una línea fija
+      if (l.when && l.when !== 'running') continue;   // condición con forma de objeto: no es una línea fija; 'running' sí (Qg2)
       const dir = l.op === 'lt' || l.op === 'lte' ? 'lt' : 'gt';
       const ov = st._limits && st._limits[`${variable}|${l.kind}|${dir}`];
       let value = l.value;

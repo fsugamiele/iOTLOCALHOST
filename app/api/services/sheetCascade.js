@@ -30,7 +30,8 @@ function thresholdsFrom(limits) {
   const t = {};
   for (const l of limits || []) {
     if (typeof l.value !== 'number' || !Number.isFinite(l.value)) continue;
-    if (l.when) continue;   // condicionado (ej. "solo en marcha"): el widget no puede evaluarlo
+    // Condición con forma de objeto: el widget no puede evaluarla. 'running' (F4q2, Qg2) sí se dibuja, como hoy.
+    if (l.when && l.when !== 'running') continue;
     if (['lt', 'lte'].includes(l.op)) t[l.kind === 'trip' ? 'criticalLow' : 'warningLow'] = l.value;
     if (['gt', 'gte'].includes(l.op)) t[l.kind === 'trip' ? 'criticalHigh' : 'warningHigh'] = l.value;
   }

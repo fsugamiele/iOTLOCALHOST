@@ -31,7 +31,7 @@ async function loadPacks(siteId) {
   let sheetsByType = null;
   if (packs.some(p => JSON.stringify(p.rules || []).includes('"limitRef"'))) {
     const sheets = await mongoose.connection.db.collection('equipmentsheets')
-      .find({}).project({ deviceType: 1, variables: 1 }).toArray();
+      .find({}).project({ deviceType: 1, variables: 1, autonomy: 1 }).toArray();   // spec_analisis_f4_f5 F4q2: when 'running'
     sheetsByType = new Map(sheets.map(s => [s.deviceType, s]));
   }
 
