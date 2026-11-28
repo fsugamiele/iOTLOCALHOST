@@ -1,4 +1,4 @@
-# SPEC — F4 + F5 · Cálculos de análisis y pestaña Análisis · 2026-11-28 · BORRADOR (Qf1–Qf8 firmadas; Qg1–Qg5 a firmar)
+# SPEC — F4 + F5 · Cálculos de análisis y pestaña Análisis · 2026-11-28 · FIRMADA (Qf1–Qf8, Qg1–Qg5)
 
 **Decisión que implementa:** DEC-REF-152 (Qa1, Qa5, Qa6, Qa7), propuesta `spec_analisis_equipos.md` §4.3, §4.4 y §7
 (trazabilidad del mockup). Fases F4 («agregados + API de análisis») y F5 («UI Análisis v1») de la propuesta §5,
@@ -29,6 +29,14 @@ archivo:línea en §1.
 | Qg3 | **¿Cómo se cargan los `when` en producción?** La pantalla de Fichas conserva `when` al editar (`fichas.vue:659,803`), pero **no permite cargarlo**. La pantalla de controladoras tampoco. | **Script por la API** (`PUT /equipmentsheet/cummins-pcc` y `PUT /controllerprofiles/cummins-pcc1302`) con token del superadmin firmado dentro de `node`, sin imprimirlo. Antes, mostrarte el diff exacto de los límites. **Necesita tu autorización explícita**, porque en C4 pediste no generar tokens en producción. Alternativa: sumar el campo a la UI, que es otro bloque. |
 | Qg4 | **Equipos reales que publican por cambio.** Con *deadband*, un equipo real publica cuando el valor cambia, más un latido cada `heartbeatSec` (300 s por defecto, `webhooks.js:89-90`). Con Qf6 literal, un valor estable durante 5 min contaría como «sin dato». El simulador publica a la frecuencia exacta: la mediana del hueco es 62 s para variables de 60 s, y Qf6 le calza. ¿Qué tope se usa? | **max(2 × frecuencia de envío, latido + frecuencia de envío)**. Para el simulador da 360 s y no cambia nada medible: los huecos normales son de 62–67 s y los largos, de horas. Es correcto para equipos reales. |
 | Qg5 | **Cómo se lee Qa1.** Propuesta: Histórico queda con **dos pestañas**, «Gráfico» (lo de hoy, con selección múltiple) y «Análisis» (lo nuevo). Dentro de Análisis, el botón **«Análisis gráfico»** pasa a la pestaña Gráfico con el equipo analizado ya elegido. ¿Es así? | Así. |
+
+### 0.3 Respuestas firmadas por Franco al candado (2026-11-28)
+- **Qg1 → Sí.** `when: 'running'` vale **también para el motor**: una sola condición. Antes de la carga (F4q3), compuerta propia: verificar **0 alarmas abiertas** en A0, A1, GE-04 y GE-07, correr el **backtest de GE-04** y mostrarle el resultado a Franco antes de cargar.
+- **Qg2 → `'running'` no se saltea** ni en los widgets ni en el detalle de alarma. Solo se saltea el `when` con forma de objeto, como hoy.
+- **Qg3 → Sin tokens.** Bloque nuevo **F4qUI** (≤ 6 archivos): casilla «Solo con el grupo en marcha» en los límites de la ficha y en los de la controladora. Se prueba en P2 con revisión visual de Franco. **La carga en producción (F4q3) la hace Franco por la UI**, con la lista de 6 + 2 límites de §3.
+- **Qg4 → Tope de hueco = max(2 × frecuencia de envío, latido + frecuencia de envío).** Reemplaza el tope de Qf6.
+- **Qg5 → Así:** Histórico con dos pestañas, «Gráfico» (lo de hoy + varios equipos) y «Análisis». El botón «Análisis gráfico» salta a Gráfico con el equipo elegido.
+- **Orden firmado:** F4a → F4b (no dependen de F4q) → F4q1 → F4q2 → F4qUI → F4q3 (compuerta) → F5a → F5b.
 
 ## 1 · Recon (hechos medidos; producción, solo lectura, 2026-11-27/28)
 - **Histórico:**
@@ -120,7 +128,19 @@ y releer. Un valor inválido da 400.
 
 **Prueba en P2:** el pack resuelto de una ficha `zz-prueba` lleva el `when` traducido. El widget conserva la línea.
 
-### F4q3 · Carga de los `when` en producción (sin código; compuerta propia, según Qg3)
+### F4qUI · Casilla «Solo con el grupo en marcha» (Qg3)
+- En el editor de límites de la ficha (`app/pages/fichas.vue`, junto a `:659` y `:803`) y en el de la controladora
+  (`app/components/fichas/ControllerProfiles.vue`): una casilla por límite, «Solo con el grupo en marcha».
+  - Tildada guarda `when: 'running'`. Destildada lo quita.
+  - Un `when` con forma de objeto (ficha GEN) **no se toca**: la casilla queda deshabilitada, con el texto «Condición
+    propia de la ficha».
+- Si la ficha no tiene variable de marcha (`autonomy.runningVariable`), la casilla queda deshabilitada con
+  «Definí la variable de marcha de la ficha».
+- Archivos (≤ 6, lista exacta en el diff del bloque): `app/pages/fichas.vue` y
+  `app/components/fichas/ControllerProfiles.vue`, más lo que haga falta para el texto del límite.
+- **Prueba:** en P2, revisión visual de Franco.
+
+### F4q3 · Carga de los `when` en producción (sin código; la hace Franco por la UI; compuerta propia, Qg1)
 **Ficha `cummins-pcc`** (6 de 14 límites):
 
 | Variable | Límite | `when` |
@@ -143,7 +163,8 @@ parado), `fuel_level` < 25 / < 15 % y `autonomy_hours` < 48 / < 12 h. La ficha n
 | `oil_pressure` | parada < 180 kPa (código 415) | `'running'` |
 | `oil_pressure` | aviso < 198 kPa | `'running'` |
 
-**Antes de cargar:** alarmas abiertas de A0, A1, GE-04 y GE-07, y backtest de GE-04. **Después:**
+**Antes de cargar (Qg1):** Claude Code verifica 0 alarmas abiertas en A0, A1, GE-04 y GE-07 y corre el backtest de
+GE-04, y se lo muestra a Franco. **Carga:** Franco, por la UI (Qg3). **Después:**
 - Releer ficha y perfil.
 - El reload del edge sin errores.
 - Las 4 reglas con su huella nueva.
@@ -158,7 +179,7 @@ parado), `fuel_level` < 25 / < 15 % y `autonomy_hours` < 48 / < 12 h. La ficha n
 | `app/api/services/analysis.test.js` | Pruebas con series sintéticas: hueco > tope, wrap del horómetro, empates del Pareto, n = 4 / 5 del MTBF, recargas. Se corren con `node`, al estilo de `qa/test/reliability.test.js`. |
 
 Funciones de `analysis.js`:
-- **`tramos(serie, freqS, latidoS)`:** a cada lectura le asigna una duración hasta la siguiente, con tope (Qf6 / Qg4).
+- **`tramos(serie, freqS, latidoS)`:** a cada lectura le asigna una duración hasta la siguiente, con tope = max(2 × freq, latido + freq) (Qg4).
 - **`enMarcha(serieRunning, umbral)`:** intervalos en marcha (Qf3).
 - **`banda(serie, intervalosMarcha)`:** p5/p95 exactos, interpolados, solo en marcha (Qa5). Si hay menos de 30
   lecturas, «sin banda».
@@ -279,7 +300,8 @@ Nada sale y no hace falta migrar: sin `when`, todo funciona como hoy.
 | 1 | firmas Qg1–Qg5 | `Spec F4/F5: firmas Qg1–Qg5` |
 | 2 | F4q1 | `Fichas y controladoras: límite solo en marcha (when 'running')` |
 | 3 | F4q2 | `Motor y widgets: when 'running' en límites` |
-| 4 | F4q3 | (sin código) resultado en la spec |
+| 4 | F4qUI | `Fichas y controladoras: casilla «Solo con el grupo en marcha»` |
+| 4b | F4q3 | (sin código) resultado en la spec |
 | 5 | F4a | `Análisis: cálculos puros (banda, superaciones, fallas, MTBF)` |
 | 6 | F4b | `Análisis: API con caché de 1 h` |
 | 7 | F5a | `Histórico: análisis gráfico con varios equipos` |
