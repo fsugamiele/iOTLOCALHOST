@@ -413,11 +413,28 @@ Lecturas de `analysisData.js`:
   con sus índices y 0 documentos; `/fichas`, `/devices` e `/history` en 200; tests de qa OK; conteos sin cambios.
 
 ### F5a · «Análisis gráfico» con varios equipos (Qa1, Qf7, Qg5)
+**Ajustada al revisar el diff (Franco, 2026-11-29):**
+- **Qj1:** las pestañas «Gráfico» / «Análisis» **pasan a F5b**, junto con su contenido. Así la pestaña Análisis no
+  aparece vacía en producción.
+- `multiSeriesChart.js` **no cambia**: agrupa los ejes por unidad con la clave `variable` de cada serie, y alcanza
+  con que esa clave sea `dId|variable`.
+- La llegada por `/history?dId=…` **no se resuelve solo en `mounted`**. Se aplica **una sola vez**, cuando el equipo
+  aparece en el store (un `watch` sobre los equipos más la llamada al terminar la carga inicial), así funciona aunque
+  el store cargue después.
+
 | Archivo | Cambio |
 |---|---|
-| `app/pages/history.vue` | Pestañas «Gráfico» y «Análisis». En Gráfico: equipo **múltiple**, de cualquier sitio permitido. La clave de `samplesBy` pasa a `dId\|variable`. Variables = las de los equipos elegidos. Tope de 4 series en total. Acepta un equipo preseleccionado (lo usa el botón «Análisis gráfico»). |
-| `app/components/HistoryChart.vue` | `colorBy: 'series'` cuando hay más de un equipo. |
-| `app/utils/multiSeriesChart.js` | El nombre de cada serie es «Equipo · Variable (unidad)» cuando hay más de un equipo. Los ejes siguen agrupados por unidad. |
+| `app/pages/history.vue` | Equipo **múltiple**, de cualquier sitio permitido: cambiar de sitio no borra lo elegido, y las opciones son los equipos del sitio más los ya elegidos. «Series» agrupadas por equipo, con clave `dId\|variable` y **tope de 4 en total** (Qf7). Sacar un equipo saca sus series. Con más de un equipo, cada serie se nombra «Equipo · Variable»; si dos equipos se llaman igual, se agrega el sitio, nunca el dId. Llegada con `?dId=` (Qg5). |
+| `app/components/HistoryChart.vue` | Prop `colorBy`: `'series'` cuando hay más de un equipo; `'variable'`, como hoy, con uno solo. |
+
+**Resultado de F5a (2026-11-29, commit `d43c307`):** build de Nuxt y reinicio seguido de `node` y `node-p2`. Revisión
+visual de Franco **en producción OK**:
+- un equipo se ve igual que antes;
+- dos equipos de sitios distintos (CR00061-CUMMINS + CR00015-GEN): «Equipo · Variable», colores distintos y ejes por
+  unidad;
+- tope de 4 series;
+- sacar un equipo quita sus series;
+- `?dId=` con recarga sin caché llega con el equipo elegido.
 
 ### F5b · Pestaña Análisis v1
 | Archivo | Cambio |
@@ -427,7 +444,7 @@ Lecturas de `analysisData.js`:
 | `app/components/analysis/AnalysisHeader.vue` | Modelo, controladora, horas de motor, arranques, «con dato el X % del período», etiqueta **«datos simulados»** y «calculado hace N min». |
 | `app/components/analysis/VariablePanel.vue` | Gráfico de la serie, con la banda habitual sombreada y las líneas del fabricante (continuas) y de Wanomi (de trazos) dibujadas distinto. Leyenda «Fabricante: …» / «Wanomi: …» con la fuente en el tooltip. Debajo, la tabla de superaciones y la frase de deriva. |
 | `app/components/analysis/FaultsPareto.vue` | Barras por código con nombre, tipo y cantidad; las causas al desplegar. Tarjeta de MTBF: «MTBF ≈ N h (sobre K paradas en H h de motor)» o «datos insuficientes (K de 5)». «Datos simulados» al lado cuando corresponde. |
-| `app/pages/history.vue` | Monta `AnalysisTab` en la pestaña Análisis. |
+| `app/pages/history.vue` | **Pestañas «Gráfico» y «Análisis» (Qg5, movidas desde F5a por Qj1).** «Gráfico» es lo de F5a. «Análisis» monta `AnalysisTab`, y su botón «Análisis gráfico» pasa a «Gráfico» con el equipo elegido (`?dId=`). |
 
 Regla de UI (B6): ni IDs ni términos de backend. Los códigos de falla del fabricante sí se muestran, porque son del
 manual.
