@@ -1,0 +1,141 @@
+# SPEC — v1.1 · Estabilizar el simulador (S1, S2, S3) · 2026-11-29 · BORRADOR (Qv1–Qv5 firmadas; Qw1–Qw5 a firmar)
+
+**Origen:** pendientes S1, S2 y S3 de `spec_analisis_f4_f5.md` §9. El recon de v1.1 (2026-11-29, solo lectura) va
+citado con archivo:línea en §1.
+**Rama:** `feature/analisis-equipos`. **Sin código hasta la firma de esta spec.** El simulador de producción no se
+toca hasta el despliegue, y entonces se reinicia **una sola vez**.
+
+## 0 · Firmas
+
+### 0.1 Firmadas por Franco (2026-11-29)
+| # | Decisión |
+|---|---|
+| Qv1 | **S2 es operativo:** la máquina tiene que estar siempre encendida (energía sin suspensión; Docker Desktop y WSL al iniciar Windows; se recomienda una UPS). Va en el runbook, más una **alerta de cobertura baja** en el supervisor de calidad (`qa/checks/dataHealth.js`). El simulador pasa al Hub cuando exista. |
+| Qv2 | **S3:** se persisten `run_hours` y `fuel_level`. La lista de variables acumulativas va **en configuración**, no hardcodeada (DEC-PROC-3). Otras variables, cuando las pida el análisis de su equipo. |
+| Qv3 | **S1:** las fallas dentro de una **corrida de ensayo** se excluyen del MTBF y se muestran aparte en el Pareto, marcadas «en ensayo». |
+| Qv4 | **Sin fallas espontáneas por ahora:** no hay fuente de tasas (DEC-PRED-1). |
+| Qv5 | Se reactiva el **ejercicio semanal automático** con cadencia de 7 días (DEC-REF-77-A). Antes de activarlo se informa qué duración y qué horario fija la decisión. |
+
+### 0.2 CANDADO — a firmar
+| # | Pregunta | Recomendación |
+|---|---|---|
+| Qw1 | **Horario del ejercicio semanal.** DEC-REF-77 (iii) fija «una vez por semana, **5–10 min** en marcha, en cadencia predecible». El escenario `weekly_exercise` dura **5 min** (290 s en marcha, `sensor-engine.js:1000-1010`). **Ninguna decisión fija día ni hora.** ¿Qué día y a qué hora? | **Martes 10:00 (hora de Argentina), 5 min**: un día hábil, de mañana, que en el NOC se lee como «prueba de rutina». Día y hora van en configuración (`WEEKLY_EXERCISE_DAY`, `WEEKLY_EXERCISE_TIME`). |
+| Qw2 | **Programación por reloj, no por intervalo.** Hoy el programador usa `setInterval` desde el arranque del proceso (`run.js:125`). Con el simulador reiniciándose cada 1–2 días por los cortes de la máquina, **un intervalo de 7 días nunca se cumpliría**. | Programar por **día y hora de reloj**, revisado cada minuto. Si al arrancar ya pasó la hora de esta semana y no hubo ejercicio, **no se recupera** (no se arranca el grupo a cualquier hora); se espera a la semana siguiente. Para saber si ya hubo ejercicio en la semana, el simulador lo consulta en la base (las corridas de Qw4). |
+| Qw3 | **Dónde vive la lista de variables acumulativas (Qv2).** | Variable de entorno del simulador, **`SIM_PERSIST_VARS=run_hours,fuel_level`** (compose de `wanomi-sim`). El simulador se la pide a la lista de equipos (`/simulator/roster?persist=…`), así que `node` no necesita otra configuración. Sin la variable, el simulador funciona como hoy. |
+| Qw4 | **Qué es una «corrida de ensayo».** | Todo comando de escenario que pasa por la API: `POST /simulator/trigger`, `/set`, `/scenario` y `/scripts/:id/run` (`simulator.js:225-649`). La corrida empieza con el comando y termina con su duración (el escenario o el guion), o con `/release`, `/reset` o `/scripts/:id/stop`, **más un margen de 15 min** para lo que deje latcheado. Un `set` sin fin queda abierto hasta `release` o `reset`, con un tope de 24 h. |
+| Qw5 | **¿El ejercicio semanal automático cuenta como ensayo?** | **No.** Es operación normal: un ejercicio real puede revelar fallas reales. Como el simulador no genera fallas espontáneas (Qv4), hoy no hace diferencia. Los ejercicios lanzados a mano por la API sí son ensayo (Qw4). |
+
+## 1 · Recon (hechos medidos, 2026-11-29)
+- **S2 · El simulador se recupera solo.**
+  - `wanomi-sim` tiene `restart: always` (`docker_compose_production.yml:192`) y depende de que Mongo y EMQX estén
+    sanos (`:213-217`). **No depende de `node`**: si la API no responde, reintenta en cada pasada (`run.js:73-76`), y
+    el supervisor lo relanza si muere (`supervisor.sh:47-60`).
+  - El 23/11 tardó **~5 min** en volver a publicar: 2 × `ECONNREFUSED` contra `node:3001`.
+- **S2 · Los huecos son la máquina o Docker detenidos.**
+  - En 60 días hubo 24 huecos de más de 15 min, que suman **32,1 días (53 %)**.
+  - Son **idénticos al minuto** en CR00061-CUMMINS y CR00015-GEN. La mayoría empieza a las 23:00–03:00 de Argentina.
+  - Dentro de 3 huecos revisados **no escribió ningún componente**. Las `ruletransitions` y `notifications` que hay
+    son del minuto de la vuelta.
+  - El supervisor se relanza justo al final de cada hueco (23/11 11:58 · 24/11 13:49 · 24/11 23:50 · 25/11 12:50 ·
+    26/11 23:36).
+  - **No es BACKLOG-OPS-1** (pérdida del estado de EMQX: ahí el simulador publica y se pierde el guardado): acá
+    tampoco el motor, que lee MQTT directo, registró nada.
+- **S1 · El simulador no genera fallas por su cuenta.**
+  - Los códigos se derivan del estado (`sensor-engine.js:63-68`): 1992 = rpm > 1725 · 1438 = 3 arranques fallidos ·
+    415 / 143 = aceite < 180 / < 198 en marcha. El resto lo fijan los escenarios.
+  - El único azar es la oscilación del regulador (`:325`).
+  - El ejercicio automático está **apagado por defecto** (`run.js:110-113`).
+  - Las 23 activaciones de `fault_code` en 60 días se concentran en **días de prueba manual** (22/10, 14–15/11, 17/11
+    y 29/11). **El MTBF ≈ 7,3 h mide ensayos, no el equipo.**
+- **S3 · El estado se siembra fijo en cada arranque.**
+  - `run_hours: 2969.1` (`field_data.js:27`, «se siembran de forma determinística… conveniente para la demo»).
+  - `fuel_level: 75.0` (`sensor-engine.js:183`).
+  - Medido: el horómetro vuelve a 2969,1 h (desde 2982,3 el 17/11 y desde 2971,7 el 20/11), y **el tanque salta a
+    75 %** (desde 0 % el 17/11): **recargas que nunca existieron**.
+
+## 2 · Bloques (≤ 6 archivos cada uno; uno por commit; cada uno con OK de Franco)
+
+### V1 · Máquina siempre encendida + alerta de cobertura (Qv1)
+| Archivo | Cambio |
+|---|---|
+| `docs/runbook_host_siempre_encendido.md` (nuevo) | Checklist: plan de energía de Windows sin suspensión ni hibernación (con la tapa cerrada, si es notebook); Docker Desktop «Start when you sign in»; inicio de sesión automático o tarea programada para que arranque sin intervención; WSL al inicio; **UPS recomendada** (autonomía mínima a definir con el consumo de la máquina). Cómo verificar: `uptime` de los contenedores y la alerta de abajo. Puntero desde `docs/runbook_emqx_saver.md`. |
+| `qa/checks/dataHealth.js` | Hallazgo **«cobertura baja»** por sitio: % del tiempo con dato en la ventana (`QA_COV_WINDOW_H`, default 24 h) por debajo de `QA_COV_MIN_PCT` (default 80 %). Los parámetros van por variable de entorno, con default nombrado, como el resto del archivo. **Avisa al volver**, porque `wanomi-qa` también se detiene con la máquina. El texto del hallazgo lo dice: «la plataforma estuvo detenida X h». |
+
+**Prueba:** el hallazgo con los datos reales de producción (solo lectura). Hoy tiene que aparecer para los sitios del
+simulador, por los huecos.
+
+### V2 · Persistir las variables acumulativas (Qv2, Qw3)
+| Archivo | Cambio |
+|---|---|
+| `app/api/routes/simulator.js` | `GET /simulator/roster?persist=run_hours,fuel_level`. Para cada equipo devuelve `last: { variable: valor }`, con el último valor guardado de esas variables (índice `{dId, variable, time}`). Sin `persist`, la respuesta queda igual que hoy. Los nombres se validan (snake_case) y hay un tope de 10. |
+| `tools/device_simulator/lib/api.js` | `getRoster(token, persist)` pasa la lista. |
+| `tools/device_simulator/run.js` | Lee `SIM_PERSIST_VARS`; `bootstrapOne` le pasa `entry.last` al dispositivo. |
+| `tools/device_simulator/lib/device.js` | `_initialState`: **último valor guardado > `field_data` > estado genérico**, solo para las variables persistidas. |
+| `tools/device_simulator/lib/field_data.js` | Se actualiza el comentario: la siembra fija queda como valor inicial **solo la primera vez**. |
+| `docker_compose_production.yml` | `SIM_PERSIST_VARS: run_hours,fuel_level` en `wanomi-sim`. |
+
+**Prueba:** pruebas unitarias del armado del estado inicial. En P2:
+- cargar lecturas `zz-prueba` por el camino real (`POST /api/saver-webhook`, con su token) sobre un equipo simulado
+  `zz-prueba`;
+- verificar que `roster?persist=` las devuelva;
+- correr un simulador **temporal** contra P2 (`docker run --rm` en la red `wanomi-p2_default`) y ver en su log que
+  arranca con el valor guardado.
+
+P2 tiene la API del simulador habilitada pero 0 equipos simulados y el guardado caído (H5), por eso las lecturas se
+cargan a mano por el webhook.
+
+**Despliegue:** recrear `wanomi-sim` (por el cambio de compose) **una vez**; antes, el reinicio de `node` por la ruta.
+**Se verifica:** después del reinicio, `run_hours` y `fuel_level` siguen desde el último valor (sin salto).
+
+### V3 · Corridas de ensayo y su marca en el análisis (Qv3, Qw4)
+| Archivo | Cambio |
+|---|---|
+| `app/api/models/sim_run.js` (nuevo) | `{ dId, siteId, kind: 'trigger'\|'set'\|'scenario'\|'script', name, by, byName, start, end, open }`. TTL de 400 días sobre `start`. |
+| `app/api/routes/simulator.js` | Cada comando de Qw4 registra o cierra su corrida. El fin = `start` + duración del escenario o del guion + 15 min (Qw4). `release`, `reset` y `stop` cierran las abiertas del equipo. |
+| `app/api/services/analysisData.js` | Lee las corridas del período. Cada activación de falla **dentro** de una corrida del mismo equipo (o del mismo sitio, para las cascadas) queda `enEnsayo: true`. **El MTBF cuenta solo las paradas fuera de ensayo** (Qv3). Sube `ALG_VERSION`, lo que invalida la caché. |
+| `app/api/services/analysis.js` | `pareto(…, corridas)` separa `enEnsayo`. Con pruebas en `analysis.test.js`. |
+| `app/components/analysis/FaultsPareto.vue` | Las fallas en ensayo van aparte, «En ensayo (N)», con la misma barra en gris. El MTBF dice «sobre K paradas fuera de ensayo». |
+
+**Datos históricos:** no hay corridas registradas antes de V3. Las fallas pasadas siguen contando hasta que salgan de
+la ventana de 30 días. **Pregunta:** ¿se cargan las corridas conocidas a mano (22/10, 14–15/11, 17/11, 29/11)? No:
+no hay registro fiable de su inicio y fin (DEC-PRED-1). Se anota en el análisis: «antes del 2026-12-xx no se
+registraban los ensayos».
+
+**Prueba:** en P2, por la API, con un equipo `zz-prueba`: un comando de escenario crea la corrida, `release` la
+cierra, y una falla adentro sale «en ensayo». En producción, solo lectura: que el análisis siga coincidiendo con
+`tools/analysis_check.js`.
+
+### V4 · Ejercicio semanal automático (Qv5, Qw1, Qw2, Qw5)
+| Archivo | Cambio |
+|---|---|
+| `tools/device_simulator/run.js` | El programador pasa de `setInterval` a **día y hora de reloj** (`WEEKLY_EXERCISE_DAY`, `WEEKLY_EXERCISE_TIME`, zona `America/Argentina/Buenos_Aires`), revisado cada minuto. Sin recuperación de ejercicios perdidos (Qw2). Se mantiene `WEEKLY_EXERCISE_ENABLED`. |
+| `tools/device_simulator/lib/api.js` | Consulta si ya hubo ejercicio esa semana (a través de la lista de equipos, con el dato de V3), para no repetirlo tras un reinicio el mismo día. |
+| `docker_compose_production.yml` | `WEEKLY_EXERCISE_ENABLED: "true"`, `WEEKLY_EXERCISE_DAY: "2"` (martes), `WEEKLY_EXERCISE_TIME: "10:00"`. |
+
+**Prueba:** el cálculo del próximo ejercicio con relojes simulados (pruebas unitarias). En P2, con el simulador
+temporal y el horario puesto a «dentro de 2 min», un ejercicio de 5 min: el ATS arranca con la red presente
+(DEC-REF-77-A), la Cummins sigue el estado compartido y vuelve a parar.
+
+## 3 · Qué cambia en producción
+| Bloque | Datos históricos | Reglas | Análisis |
+|---|---|---|---|
+| V1 | Nada (los huecos pasados quedan). | Nada. | La cobertura sube hacia adelante si se cumple el runbook. |
+| V2 | Nada se reescribe. Las caídas pasadas del horómetro las ignora `horasMotor`. | Se terminan las recargas falsas de cada reinicio (combustible y sifoneo dejan de verlas). | Horas de motor y recargas coherentes. |
+| V3 | Nada. Los ensayos se registran desde el despliegue. | Nada: las alarmas de ensayo siguen saliendo (son la prueba). | MTBF y Pareto separan «en ensayo». Con el simulador sin fallas espontáneas, el MTBF va a decir «datos insuficientes», que es lo honesto. |
+| V4 | Nada. | Un arranque por semana: las reglas de aceite, refrigerante y rpm «solo en marcha» y las de ejercicio (catálogo D1/D2, A1/A2) se evalúan regularmente. | Arranques regulares: aparecen bandas y deriva de forma estable. |
+
+## 4 · Orden y commits
+| # | Bloque | Mensaje |
+|---|---|---|
+| 0 | esta spec | `Spec v1.1: estabilizar el simulador (S1, S2, S3)` |
+| 1 | firmas Qw1–Qw5 | `Spec v1.1: firmas Qw1–Qw5` |
+| 2 | V1 | `Runbook y supervisor: máquina siempre encendida y alerta de cobertura` |
+| 3 | V2 | `Simulador: persistir variables acumulativas` |
+| 4 | V3 | `Simulador y análisis: corridas de ensayo` |
+| 5 | V4 | `Simulador: ejercicio semanal por día y hora` |
+
+V2 y V4 tocan `run.js`, `api.js` y el compose: van en commits separados y **se despliegan juntos** (un solo reinicio
+del simulador). V3 va antes que V4, porque V4 usa el registro de corridas para no repetir el ejercicio.
+
+**Reversión:** `git revert` en orden inverso. Sin `SIM_PERSIST_VARS` ni `WEEKLY_EXERCISE_ENABLED`, el simulador
+vuelve a funcionar como hoy. La colección de corridas se puede vaciar sin pérdida para el motor.
