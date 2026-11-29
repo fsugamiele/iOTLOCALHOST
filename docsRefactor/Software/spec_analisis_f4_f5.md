@@ -1,4 +1,25 @@
-# SPEC — F4 + F5 · Cálculos de análisis y pestaña Análisis · 2026-11-28 · FIRMADA (Qf1–Qf8, Qg1–Qg5)
+# SPEC — F4 + F5 · Cálculos de análisis y pestaña Análisis · 2026-11-28 · FIRMADA (Qf1–Qf8, Qg1–Qg5) · **CERRADA 2026-11-29**
+
+**Estado (2026-11-29): F4 y F5 CERRADAS.** Revisión visual de Franco en producción OK: cabecera, paneles con banda y
+líneas, superaciones, otras mediciones plegadas, fallas con causas y MTBF, los tres períodos, «Análisis gráfico» con
+las tres series y ningún ID en pantalla. Rama `feature/analisis-equipos`.
+
+| Bloque | Código | Spec / corpus |
+|---|---|---|
+| firmas previas | — | `2da7540` (Qa6 y Qa7 en DEC-REF-152) · `049f4bc` (spec) · `b6a57fc` (Qg1–Qg5) |
+| F4a · cálculos puros | `2616547` · `bd66d05` (Qi2) | `4fa40c5` (Qh1, Qh2, S1, S3) |
+| F4b · API + caché 1 h | `6804c5f` | `9958324` (Qi1–Qi4, S4, H-F4-1) |
+| F4q1 · `when 'running'` (validación) | `bb01b5b` | `c256ad3` (riesgo H1) |
+| F4q2 · motor y widgets | `639f043` | `c8391d0` (compuerta ampliada) |
+| F4qUI · casilla «Solo en marcha» | `66342de` | `cd3bf0f` (H-F4-2, compuerta de F4q3) |
+| F4q3 · carga en producción (Franco, por la UI) | — | `20f57dd` · `7436209` (rpm > 300 duplicado en A0) |
+| F5a · Gráfico con varios equipos | `d43c307` | `10e7bc5` (Qj1) |
+| F5b · pestaña Análisis | `97c241c` | este commit (cierre) |
+
+**Queda abierto (§9):** S1 (frecuencia de fallas del simulador), S2 (cobertura del simulador), S3 (el horómetro del
+simulador no persiste), S4 (banda «en reposo» de la batería), H-F4-1 (variables de falla y horómetro por nombre) y
+H-F4-2 (la casilla depende de la sección Autonomía). También: limpiar el `rpm > 300` duplicado de A0, y que
+`PUT /controllerprofiles` pisa `createdAt`.
 
 **Decisión que implementa:** DEC-REF-152 (Qa1, Qa5, Qa6, Qa7), propuesta `spec_analisis_equipos.md` §4.3, §4.4 y §7
 (trazabilidad del mockup). Fases F4 («agregados + API de análisis») y F5 («UI Análisis v1») de la propuesta §5,
@@ -449,6 +470,12 @@ visual de Franco **en producción OK**:
 Regla de UI (B6): ni IDs ni términos de backend. Los códigos de falla del fabricante sí se muestran, porque son del
 manual.
 
+
+**Resultado de F5b (2026-11-29, commit `97c241c`):** build de Nuxt y reinicio seguido de `node` y `node-p2`. Revisión visual de Franco en producción OK con CR00061-CUMMINS.
+- **Respuestas al diff:**
+  - Qk1: 30 días por defecto.
+  - Qk2: las variables sin banda van plegadas, y sus paneles piden la serie recién al desplegarse.
+  - Qk3: el botón reemplaza la selección del Gráfico y llega con las variables con banda, hasta 4. El evento lleva `{ dId, variables }`.
 ## 4 · Campos que entran / salen / mutan
 | Campo | Bloque |
 |---|---|
