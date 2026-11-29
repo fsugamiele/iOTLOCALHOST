@@ -34,12 +34,13 @@ export default {
     vars:    { type: Array,   default: () => [] },   // [{ variable, label, unit }] en el orden elegido
     loading: { type: Boolean, default: false },
     error:   { type: String,  default: null },
+    colorBy: { type: String,  default: 'variable' },   // F5a — 'series' al comparar equipos (dos «Presión aceite» no comparten color)
   },
   computed: {
     hayDatos() { return this.series.some(s => s.data && s.data.length); },
     chartOptions() {
       const isLight = typeof document !== 'undefined' && document.body.classList.contains('white-content');
-      return buildMultiChart(this.series, this.vars, { isLight, colorBy: 'variable' });
+      return buildMultiChart(this.series, this.vars, { isLight, colorBy: this.colorBy });
     },
   },
 };

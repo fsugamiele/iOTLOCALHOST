@@ -1,7 +1,8 @@
 <template>
   <div class="content" style="padding: 1rem;">
     <h3>Históricos</h3>
-    <p class="text-muted">Elegí sitio, dispositivo, una o más variables (hasta {{ maxVars }}) y el rango.</p>
+    <!-- spec_analisis_f4_f5 F5a (Qa1 · Qf7) — uno o más equipos, de cualquier sitio, y hasta 4 series en total. -->
+    <p class="text-muted">Elegí uno o más equipos (de cualquier sitio), hasta {{ maxVars }} series y el rango.</p>
 
     <div class="row" style="margin-bottom: 1rem;">
       <div class="col-md-3">
@@ -17,28 +18,32 @@
       </div>
 
       <div class="col-md-3">
-        <label>Dispositivo</label>
-        <el-select v-model="selectedDId" placeholder="Elegir dispositivo"
+        <label>Equipos</label>
+        <!-- F5a — cambiar de sitio no borra lo elegido; las opciones son los del sitio + los ya elegidos de otros sitios. -->
+        <el-select v-model="selectedDIds" multiple collapse-tags placeholder="Elegir uno o más equipos"
                    class="select-primary" style="width:100%"
-                   :disabled="!selectedSiteCode">
-          <el-option v-for="d in devicesForSite"
+                   :disabled="!selectedSiteCode && !selectedDIds.length">
+          <el-option v-for="d in devicesOpciones"
                      :key="d.dId"
-                     :label="d.name"
+                     :label="nombreEquipo(d)"
                      :value="d.dId" />
         </el-select>
       </div>
 
       <div class="col-md-3">
-        <label>Variables</label>
-        <!-- Franco 2026-11-17 — varias variables juntas; cada unidad va con su propio eje. -->
-        <el-select v-model="selectedVariables" multiple :multiple-limit="maxVars" collapse-tags
-                   placeholder="Elegir una o más variables"
+        <label>Series</label>
+        <!-- Franco 2026-11-17 — varias variables juntas; cada unidad va con su propio eje.
+             F5a (Qf7) — agrupadas por equipo; el tope es de series en total, no por equipo. -->
+        <el-select v-model="selectedSeries" multiple :multiple-limit="maxVars" collapse-tags
+                   placeholder="Elegir hasta 4 series"
                    class="select-primary" style="width:100%"
-                   :disabled="!selectedDId">
-          <el-option v-for="w in variablesForDevice"
-                     :key="w.variable"
-                     :label="w.unit ? (w.variableFullName + ' (' + w.unit + ')') : w.variableFullName"
-                     :value="w.variable" />
+                   :disabled="!selectedDevices.length">
+          <el-option-group v-for="d in selectedDevices" :key="d.dId" :label="nombreEquipo(d)">
+            <el-option v-for="w in numericas(d)"
+                       :key="d.dId + '|' + w.variable"
+                       :label="w.unit ? (w.variableFullName + ' (' + w.unit + ')') : w.variableFullName"
+                       :value="d.dId + '|' + w.variable" />
+          </el-option-group>
         </el-select>
       </div>
 
@@ -56,7 +61,8 @@
     <card>
       <HistoryChart
         :series="chartSeries"
-        :vars="selectedVariableObjs"
+        :vars="selectedSeriesObjs"
+        :color-by="selectedDIds.length > 1 ? 'series' : 'variable'"
         :loading="loadingHistory"
         :error="error"
       />
@@ -71,7 +77,7 @@
 
 import HistoryChart from '@/components/HistoryChart.vue';
 import { fetchHistory } from '@/services/historyClient.js';
-import { Select, Option } from 'element-ui';
+import { Select, Option, OptionGroup } from 'element-ui';
 import { MAX_VARIABLES } from '@/utils/multiSeriesChart';
 const HIST_MAX_POINTS = 1500;   // puntos por variable: alcanza para el ancho de cualquier pantalla
 
@@ -82,16 +88,17 @@ export default {
     HistoryChart,
     [Option.name]: Option,
     [Select.name]: Select,
+    [OptionGroup.name]: OptionGroup,
   },
   data() {
     return {
       sites: [],
       selectedSiteCode: null,
-      selectedDId:      null,
-      selectedVariables: [],         // slugs, en el orden elegido
-      maxVars:          MAX_VARIABLES,
+      selectedDIds:     [],          // F5a — equipos elegidos, de cualquier sitio
+      selectedSeries:   [],          // F5a — claves `dId|variable`, en el orden elegido
+      maxVars:          MAX_VARIABLES,   // Qf7 — tope de 4 SERIES en total (no por equipo)
       chartTimeAgo:     60,          // default: última hora
-      samplesBy:        {},          // variable → muestras
+      samplesBy:        {},          // `dId|variable` → muestras
       loadingSites:     false,
       loadingHistory:   false,
       error:            null,
@@ -112,43 +119,48 @@ export default {
       return (this.$store.state.devices || [])
         .filter(d => d.siteId === this.selectedSiteCode);
     },
-    selectedDevice() {
-      return this.devicesForSite.find(d => d.dId === this.selectedDId) || null;
+    allDevices() { return this.$store.state.devices || []; },
+    // F5a — opciones del desplegable: los del sitio elegido y los ya elegidos de otros sitios (para que no
+    // pierdan su etiqueta al cambiar de sitio).
+    devicesOpciones() {
+      const ids = new Set(this.devicesForSite.map(d => d.dId));
+      return [...this.devicesForSite, ...this.allDevices.filter(d => this.selectedDIds.includes(d.dId) && !ids.has(d.dId))];
     },
-    variablesForDevice() {
-      const widgets = this.selectedDevice && this.selectedDevice.template
-        ? this.selectedDevice.template.widgets || []
-        : [];
-      return widgets.filter(w => w.variableType === 'int' || w.variableType === 'float');
+    selectedDevices() {
+      return this.selectedDIds.map(id => this.allDevices.find(d => d.dId === id)).filter(Boolean);
     },
-    selectedVariableObjs() {
-      return this.selectedVariables
-        .map(v => this.variablesForDevice.find(w => w.variable === v))
-        .filter(Boolean)
-        .map(w => ({ variable: w.variable, label: w.variableFullName || w.variable, unit: w.unit || '' }));
+    // Una entrada por serie; `variable` = la clave `dId|variable` (multiSeriesChart agrupa los ejes por unidad con ella).
+    selectedSeriesObjs() {
+      const varios = this.selectedDIds.length > 1;
+      return this.selectedSeries.map(k => {
+        const [dId, v] = k.split('|');
+        const d = this.selectedDevices.find(x => x.dId === dId);
+        const w = d && this.numericas(d).find(x => x.variable === v);
+        if (!w) return null;
+        const lab = w.variableFullName || w.variable;
+        return { variable: k, label: varios ? `${this.nombreEquipo(d)} · ${lab}` : lab, unit: w.unit || '' };
+      }).filter(Boolean);
     },
     chartSeries() {
-      return this.selectedVariableObjs
+      return this.selectedSeriesObjs
         .filter(v => Array.isArray(this.samplesBy[v.variable]))
         .map(v => ({ name: v.unit ? `${v.label} (${v.unit})` : v.label, variable: v.variable, unit: v.unit,
           data: this.samplesBy[v.variable].filter(x => typeof x.value === 'number').map(x => [x.time, x.value]) }));
     },
   },
   watch: {
-    selectedSiteCode() {
-      this.selectedDId = null;
-      this.selectedVariables = [];
-      this.samplesBy = {};
+    // F5a (Qf7) — cambiar de sitio NO borra lo elegido: así se combinan equipos de sitios distintos.
+    // Sacar un equipo saca sus series.
+    selectedDIds(ids) {
+      this.selectedSeries = this.selectedSeries.filter(k => ids.includes(k.split('|')[0]));
       this.error = null;
     },
-    selectedDId() {
-      this.selectedVariables = [];
-      this.samplesBy = {};
-      this.error = null;
-    },
-    selectedVariables() {
+    selectedSeries() {
       this.fetchHistory(false);   // solo trae las que faltan
     },
+    // Qg5 — llegada desde «Análisis gráfico» (F5b) con /history?dId=…: se aplica UNA vez, cuando el equipo
+    // aparece en el store (puede llegar después del mounted).
+    allDevices() { this.aplicarDIdDeLaUrl(); },
     chartTimeAgo() {
       this.fetchHistory(true);    // otro rango: se vuelven a traer todas
     },
@@ -164,6 +176,7 @@ export default {
         this.$store.dispatch('getDevices'),
       ]);
       this.sites = (sitesRes.data && sitesRes.data.data) || [];
+      this.aplicarDIdDeLaUrl();
     } catch (e) {
       this.error = e.message || 'Error cargando datos iniciales';
     } finally {
@@ -171,22 +184,40 @@ export default {
     }
   },
   methods: {
+    numericas(d) {
+      return ((d.template && d.template.widgets) || []).filter(w => w.variableType === 'int' || w.variableType === 'float');
+    },
+    // Nombre visible. Si dos equipos elegidos se llaman igual, se agrega el sitio (nunca el dId).
+    nombreEquipo(d) {
+      const rep = this.selectedDevices.filter(x => x.name === d.name).length > 1;
+      if (!rep) return d.name;
+      const s = this.sites.find(x => x.siteCode === d.siteId);
+      return `${d.name} (${(s && s.nombre) || d.siteId || 'sin sitio'})`;
+    },
+    aplicarDIdDeLaUrl() {
+      if (this._dIdAplicado) return;
+      const q = this.$route.query && this.$route.query.dId;
+      if (!q) { this._dIdAplicado = true; return; }
+      const d = this.allDevices.find(x => x.dId === q);
+      if (!d) return;   // todavía no cargó el store (o no está en el alcance): se reintenta en el watch
+      this._dIdAplicado = true;
+      this.selectedSiteCode = d.siteId || null;
+      this.selectedDIds = [d.dId];
+    },
     // Trae las variables elegidas en paralelo. todo=false: solo las que todavía no están cargadas.
     async fetchHistory(todo) {
-      if (!this.selectedDevice) return;
-      const dev = this.selectedDevice.dId, rango = this.chartTimeAgo;
-      // Coherencia anti-timing: las variables deben pertenecer al device actual.
-      const vars = this.selectedVariables.filter(v => this.variablesForDevice.some(w => w.variable === v));
+      // F5a — solo series de equipos elegidos (coherencia anti-timing), por clave `dId|variable`.
+      const keys = this.selectedSeriesObjs.map(x => x.variable), rango = this.chartTimeAgo;
       const base = todo ? {} : { ...this.samplesBy };
-      Object.keys(base).forEach(k => { if (!vars.includes(k)) delete base[k]; });
-      const faltan = vars.filter(v => !base[v]);
+      Object.keys(base).forEach(k => { if (!keys.includes(k)) delete base[k]; });
+      const faltan = keys.filter(k => !base[k]);
       if (!faltan.length) { this.samplesBy = base; return; }
       const pedido = this._pedido = (this._pedido || 0) + 1;
       this.loadingHistory = true;
       this.error = null;
       try {
-        const res = await Promise.all(faltan.map(variable => fetchHistory({
-          axios: this.$axios, token: this.$store.state.auth.token, dId: dev, variable, chartTimeAgo: rango,
+        const res = await Promise.all(faltan.map(k => fetchHistory({
+          axios: this.$axios, token: this.$store.state.auth.token, dId: k.split('|')[0], variable: k.split('|')[1], chartTimeAgo: rango,
           maxPoints: HIST_MAX_POINTS,   // 7 y 30 días: el servidor agrupa (antes mandaba todo crudo y se tildaba)
         })));
         if (pedido !== this._pedido) return;   // llegó tarde: ya hay un pedido más nuevo
