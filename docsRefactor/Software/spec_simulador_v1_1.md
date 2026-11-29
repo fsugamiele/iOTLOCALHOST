@@ -147,6 +147,46 @@ registraban los ensayos».
 cierra, y una falla adentro sale «en ensayo». En producción, solo lectura: que el análisis siga coincidiendo con
 `tools/analysis_check.js`.
 
+**Ajustes y firmas de Franco al diff de V3 (2026-11-29):**
+- **Filtro de corridas:** `$and: [{ $or: [{dId}, {siteId}] }, { $or: [{ end: null }, { end: { $gt: desde } }] }]`, más
+  `start < hasta`. No van dos `$or` en el mismo objeto. Lo arma `filtroCorridas()` en `analysisData.js`.
+- **`cerrarCorridas`** (release, reset y stop de guion) **también invalida la caché** del análisis del equipo y de su
+  sitio, igual que `registrarCorrida`.
+- **Qz2:** nivel de la recarga en `SIM_REFILL_PCT`, 95 % por defecto. **Ojo:** `node` arma el catálogo de escenarios
+  con su propio `sensor-engine.js` (`simulator.js:41`). Si se cambia, va **en los dos**, `node` y simulador.
+- **Qz3:** `fuel_siphon` y `fuel_drawdown` se dejan como están, con el aviso en su descripción («arranca con el tanque
+  en 75 % / 70 %: si estaba más bajo, primero lo llena»). Los pasos relativos van en v1.2 (G5).
+- **Qz4:** una corrida marca como ensayo las fallas de **todos los equipos del sitio**.
+- **Qz5 (nuevo):** reconstrucción única de las corridas pasadas desde el log de `node` (`POST /api/simulator/*` desde
+  2026-10-16), con `byName` «reconstruido del log» y `kind` según la ruta. **Solo lectura primero:** se le muestra a
+  Franco la lista (fecha, sitio, equipo, comando, duración) antes de cargar nada. Va como **bloque aparte (V3c),
+  después de V3**.
+
+**Resultado de V3 y V3b (2026-11-29), sin desplegar:**
+- **Commits:** V3 `ae74f54` (`sim_run.js`, `simulator.js`, `analysis.js`, `analysis.test.js`, `analysisData.js`,
+  `FaultsPareto.vue`); V3b `119ebd9` (`sensor-engine.js`: `recarga_tanque` y los avisos del sifoneo y el vaciado).
+- **Pruebas unitarias:** 28 de 28 en `analysis.test.js`.
+  - Nuevas: activación en ensayo · parada en ensayo fuera del MTBF · sin ensayos, idéntico a antes · forma del
+    filtro, `$and` de dos `$or`.
+  - El simulador (`persist.test.js`) sigue 8 de 8. `recarga_tanque` aparece en el catálogo (95 % y, con
+    `SIM_REFILL_PCT=80`, 80 %).
+- **P2, por la API real, 16 de 16 OK** (equipos `zz-prueba` a y b en CR99001, c sin sitio):
+  - escenario → corrida con autor y sitio, fin = 30 s + 15 min;
+  - `set` → abierta; `release` → cerrada a ahora + 15 min; `trigger` → su duración + 15 min; `reset` → cierra las
+    abiertas;
+  - una corrida nueva en el sitio **invalida la caché** de otro equipo del sitio, y cerrarla también;
+  - una 415 cargada por el webhook en el equipo **b** durante una corrida lanzada en **a** sale **«en ensayo»**
+    (Qz4); en el equipo **c**, de otro sitio, la misma falla cuenta como real;
+  - **el filtro contra Mongo real** excluye una corrida que terminó antes del período y una de otro sitio, e incluye
+    una abierta que empezó antes y las del sitio.
+- **Limpieza de P2:** 3 equipos y el template por la API; 8 corridas, 6 lecturas, 2 entradas de caché y 1 referencia
+  del sitio, directo en la base (`DELETE /device` no saca la referencia del sitio, deuda D1). Verificado: 0 restos.
+- **Producción:** `tools/analysis_check.js` con el código nuevo (solo lectura) **coincide**; todavía no hay corridas.
+  **Riesgo de despliegue (H1):** el código de V3 ya está en el disco que montan `node` y el simulador. Si `node` se
+  reiniciara antes del despliegue (por ejemplo, un corte), las rutas del simulador empezarían a registrar corridas y
+  el análisis usaría `ALG_VERSION` 2. Es el comportamiento buscado y no rompe nada. La pantalla (`FaultsPareto.vue`)
+  cambia recién con el build.
+
 ### V4 · Ejercicio semanal automático (Qv5, Qw1, Qw2, Qw5)
 | Archivo | Cambio |
 |---|---|
