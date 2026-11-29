@@ -1,4 +1,4 @@
-# SPEC — v1.1 · Estabilizar el simulador (S1, S2, S3) · 2026-11-29 · BORRADOR (Qv1–Qv5 firmadas; Qw1–Qw5 a firmar)
+# SPEC — v1.1 · Estabilizar el simulador (S1, S2, S3) · 2026-11-29 · FIRMADA (Qv1–Qv5, Qw1–Qw5)
 
 **Origen:** pendientes S1, S2 y S3 de `spec_analisis_f4_f5.md` §9. El recon de v1.1 (2026-11-29, solo lectura) va
 citado con archivo:línea en §1.
@@ -24,6 +24,15 @@ toca hasta el despliegue, y entonces se reinicia **una sola vez**.
 | Qw3 | **Dónde vive la lista de variables acumulativas (Qv2).** | Variable de entorno del simulador, **`SIM_PERSIST_VARS=run_hours,fuel_level`** (compose de `wanomi-sim`). El simulador se la pide a la lista de equipos (`/simulator/roster?persist=…`), así que `node` no necesita otra configuración. Sin la variable, el simulador funciona como hoy. |
 | Qw4 | **Qué es una «corrida de ensayo».** | Todo comando de escenario que pasa por la API: `POST /simulator/trigger`, `/set`, `/scenario` y `/scripts/:id/run` (`simulator.js:225-649`). La corrida empieza con el comando y termina con su duración (el escenario o el guion), o con `/release`, `/reset` o `/scripts/:id/stop`, **más un margen de 15 min** para lo que deje latcheado. Un `set` sin fin queda abierto hasta `release` o `reset`, con un tope de 24 h. |
 | Qw5 | **¿El ejercicio semanal automático cuenta como ensayo?** | **No.** Es operación normal: un ejercicio real puede revelar fallas reales. Como el simulador no genera fallas espontáneas (Qv4), hoy no hace diferencia. Los ejercicios lanzados a mano por la API sí son ensayo (Qw4). |
+
+### 0.3 Respuestas firmadas por Franco al candado (2026-11-29)
+- **Qw1 → martes 10:00 (hora de Argentina), 10 min** (el máximo de DEC-REF-77 iii), no 5: con 5 min la banda
+  habitual tarda demasiado en juntar 30 lecturas en marcha. Por eso el escenario `weekly_exercise` pasa de 5 a
+  10 min (V4).
+- **Qw2 → por reloj, sin recuperar** el ejercicio si la máquina estaba apagada a esa hora.
+- **Qw3 → `SIM_PERSIST_VARS`** en el simulador.
+- **Qw4 → como se propuso.**
+- **Qw5 → el ejercicio automático no cuenta como ensayo.**
 
 ## 1 · Recon (hechos medidos, 2026-11-29)
 - **S2 · El simulador se recupera solo.**
@@ -110,10 +119,11 @@ cierra, y una falla adentro sale «en ensayo». En producción, solo lectura: qu
 |---|---|
 | `tools/device_simulator/run.js` | El programador pasa de `setInterval` a **día y hora de reloj** (`WEEKLY_EXERCISE_DAY`, `WEEKLY_EXERCISE_TIME`, zona `America/Argentina/Buenos_Aires`), revisado cada minuto. Sin recuperación de ejercicios perdidos (Qw2). Se mantiene `WEEKLY_EXERCISE_ENABLED`. |
 | `tools/device_simulator/lib/api.js` | Consulta si ya hubo ejercicio esa semana (a través de la lista de equipos, con el dato de V3), para no repetirlo tras un reinicio el mismo día. |
+| `tools/device_simulator/lib/sensor-engine.js` | `weekly_exercise` pasa de 5 a **10 min** (Qw1): `duration_ms` 600000, parada a los 590 s. La descripción del escenario se actualiza. |
 | `docker_compose_production.yml` | `WEEKLY_EXERCISE_ENABLED: "true"`, `WEEKLY_EXERCISE_DAY: "2"` (martes), `WEEKLY_EXERCISE_TIME: "10:00"`. |
 
 **Prueba:** el cálculo del próximo ejercicio con relojes simulados (pruebas unitarias). En P2, con el simulador
-temporal y el horario puesto a «dentro de 2 min», un ejercicio de 5 min: el ATS arranca con la red presente
+temporal y el horario puesto a «dentro de 2 min», un ejercicio de 10 min: el ATS arranca con la red presente
 (DEC-REF-77-A), la Cummins sigue el estado compartido y vuelve a parar.
 
 ## 3 · Qué cambia en producción
@@ -128,7 +138,7 @@ temporal y el horario puesto a «dentro de 2 min», un ejercicio de 5 min: el AT
 | # | Bloque | Mensaje |
 |---|---|---|
 | 0 | esta spec | `Spec v1.1: estabilizar el simulador (S1, S2, S3)` |
-| 1 | firmas Qw1–Qw5 | `Spec v1.1: firmas Qw1–Qw5` |
+| 1 | firmas Qw1–Qw5 (Qw1: 10 min) | `Spec v1.1: firmas Qw1–Qw5` |
 | 2 | V1 | `Runbook y supervisor: máquina siempre encendida y alerta de cobertura` |
 | 3 | V2 | `Simulador: persistir variables acumulativas` |
 | 4 | V3 | `Simulador y análisis: corridas de ensayo` |
