@@ -96,6 +96,39 @@ cargan a mano por el webhook.
 **Despliegue:** recrear `wanomi-sim` (por el cambio de compose) **una vez**; antes, el reinicio de `node` por la ruta.
 **Se verifica:** después del reinicio, `run_hours` y `fuel_level` siguen desde el último valor (sin salto).
 
+**Ajustes de Franco al diff de V2 (2026-11-29):**
+- **El simulador pide `?persist=` solo al arrancar y cuando aparece un equipo nuevo**, no en cada pasada (el roster se
+  consulta cada 45 s). Si esa consulta falla, esos equipos esperan a la pasada siguiente, porque arrancarlos sin su
+  valor los re-sembraría.
+- **Qz1:** el `reset` del simulador **conserva `run_hours` y `fuel_level`**. El horómetro nunca vuelve atrás y el
+  tanque no se llena solo.
+- **No existe un escenario de recarga de tanque:** ninguno de los 52 escenarios sube el tanque. Hoy se llena fijando
+  `fuel_level` a mano (`/simulator/set`, que actualiza el tanque compartido, `device.js:394-396`). Además, `fuel_siphon`
+  (`sensor-engine.js:648`) y `fuel_drawdown` (`:1051`) arrancan fijando 75 % y 70 %, o sea que **primero «llenan»**.
+  La recarga se propone en V3, como ensayo registrado.
+- El comentario de `field_data.js` («se siembran … en cada reinicio») se corrige en `device.js`.
+
+**Resultado de V2 (2026-11-29, commit `0b3e102`), sin desplegar:**
+- **Pruebas unitarias** (`tools/device_simulator/test/persist.test.js`): 8 de 8 OK.
+  - Sin persistencia, los valores de siempre. Con el último valor guardado, arranca desde ahí. Sin historia, se usa
+    `field_data`.
+  - Una variable fuera de la lista, un valor no numérico o una variable que el rol no tiene: se ignoran.
+  - El `reset` conserva el horómetro y el tanque; sin persistencia, todo vuelve al inicial.
+- **P2, por el camino real** (lecturas `zz-prueba` cargadas con `POST /api/saver-webhook`):
+  - `roster?persist=run_hours,fuel_level` → `last: {run_hours: 3012.4, fuel_level: 42.5}`;
+  - sin `persist`, la respuesta de siempre; nombre inválido o más de 10 → 400; sin token → 401; variable sin datos →
+    `last` vacío.
+- **Simulador temporal contra P2** (`docker run --rm` en `wanomi-p2_default`, con `SIM_PERSIST_VARS`):
+  - «sigue desde el último valor guardado: run_hours=3012.4, fuel_level=42.5»;
+  - un **segundo equipo agregado en caliente** arrancó desde sus valores (1234,5 h y 66 %);
+  - en el log de `node-p2`, el simulador pidió `?persist=` **solo 2 veces** (al arrancar y con el equipo nuevo); las
+    otras 6 pasadas fueron sin `persist`.
+- **Limpieza de P2:** 2 equipos y el template por la API; 4 lecturas de prueba directo en la base. Verificado en Mongo:
+  0 restos. El simulador temporal se eliminó.
+- **Producción, sin cambios:** `wanomi-sim` no se reinició. El código nuevo ya está en el disco que monta (`./tools`),
+  pero **sin `SIM_PERSIST_VARS`**, porque el compose no se recreó: si el simulador se reiniciara, por ejemplo por un
+  corte, funcionaría igual que hoy.
+
 ### V3 · Corridas de ensayo y su marca en el análisis (Qv3, Qw4)
 | Archivo | Cambio |
 |---|---|
