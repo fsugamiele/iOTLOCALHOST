@@ -13,6 +13,9 @@ const engine = require('./lib/sensor-engine.js');
 
 const ROSTER_TOKEN = process.env.EMQX_API_TOKEN;   // gate M2M del roster (mismo secreto que webhooks)
 const POLL_MS = (Number(process.env.SIM_POLL_SEC) || 45) * 1000;
+// spec_simulador_v1_1 V2 (Qv2 · Qw3) — variables acumulativas que siguen desde su último valor guardado (no se
+// re-siembran en cada reinicio). Vacío = como antes.
+const PERSIST = String(process.env.SIM_PERSIST_VARS || '').split(',').map((s) => s.trim()).filter(Boolean);
 
 if (!ROSTER_TOKEN) {
   console.error('ERROR: EMQX_API_TOKEN es requerido (auth del roster /simulator/roster)');
@@ -32,7 +35,7 @@ function roleFor(deviceType) {
 }
 
 async function bootstrapOne(entry) {
-  const { dId, password, deviceType, siteId } = entry;
+  const { dId, password, deviceType, siteId, last } = entry;
   const siteCode = siteId || 'UNKNOWN';
   const role = roleFor(deviceType);
   if (!role) {
@@ -56,6 +59,7 @@ async function bootstrapOne(entry) {
       variables: creds.variables,
       sharedState: siteShared[siteCode],
       heartbeatSec: creds.heartbeatSec,
+      persist: PERSIST, last: last || {},   // V2
     });
     await dev.connect();
     dev.startPublishing();
@@ -78,9 +82,21 @@ async function reconcile() {
   }
   const rosterIds = new Set(roster.map(r => r.dId));
 
-  for (const entry of roster) {
-    if (!devices.has(entry.dId)) await bootstrapOne(entry);
+  // V2 (ajuste de Franco) — el último valor guardado se pide SOLO para los equipos que hay que arrancar (al inicio
+  // del proceso y cuando aparece uno nuevo), no en cada pasada. Si esa consulta falla, esos equipos esperan a la
+  // pasada siguiente: arrancarlos sin su valor los re-sembraría (el horómetro volvería atrás).
+  const nuevos = roster.filter(r => !devices.has(r.dId) && !skipped.has(r.dId));
+  if (PERSIST.length && nuevos.length) {
+    try {
+      const conLast = new Map((await api.getRoster(ROSTER_TOKEN, PERSIST)).map(r => [r.dId, r.last || {}]));
+      for (const e of nuevos) e.last = conLast.get(e.dId) || {};
+    } catch (err) {
+      console.error(`reconcile: getRoster con persist falló (${nuevos.length} equipo(s) esperan a la próxima pasada): ${err.message}`);
+      for (const e of nuevos) rosterIds.delete(e.dId);   // no se tocan: tampoco se dan de baja
+      nuevos.length = 0;
+    }
   }
+  for (const entry of nuevos) await bootstrapOne(entry);
   for (const dId of [...devices.keys()]) {
     if (!rosterIds.has(dId)) {
       const dev = devices.get(dId);
@@ -100,6 +116,7 @@ async function main() {
     ? 'SIMULATOR_MODE=true — control channel ACTIVE'
     : 'SIMULATOR_MODE not set — control channel DISABLED');
 
+  if (PERSIST.length) console.log(`Variables persistidas (siguen desde su último valor guardado): ${PERSIST.join(', ')}`);
   await reconcile();
   console.log(`\n${devices.size} device(s) online. Poll cada ${POLL_MS / 1000}s. Ctrl+C para parar.\n`);
 

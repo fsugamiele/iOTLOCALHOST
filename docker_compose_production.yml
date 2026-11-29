@@ -201,6 +201,8 @@ services:
       MQTT_PORT: 1883
       API_HOST: node
       API_PORT: 3001
+      # spec_simulador_v1_1 V2 (Qv2 · Qw3) — variables acumulativas que siguen desde su último valor guardado.
+      SIM_PERSIST_VARS: run_hours,fuel_level
 
     volumes:
       # Autocontenido: tools/device_simulator trae su propio node_modules

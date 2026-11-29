@@ -28,7 +28,7 @@ class SimulatedDevice {
    * @param {Array}    opts.variables      [{variable, variableSendFreq, ...}] del template
    * @param {Object}   opts.sharedState    estado compartido del site (default: {})
    */
-  constructor({ dId, role, siteCode, mqttUsername, mqttPassword, userId, variables, sharedState, heartbeatSec }) {
+  constructor({ dId, role, siteCode, mqttUsername, mqttPassword, userId, variables, sharedState, heartbeatSec, persist = [], last = {} }) {
     this._dId = dId;
     this._role = role;
     this._siteCode = siteCode;
@@ -42,7 +42,16 @@ class SimulatedDevice {
     // (flip-flop). El sim modela el caso real: la controladora NO la da.
     this._variables = variables.filter(v => v.variable !== 'autonomy_hours');
     this._sharedState = sharedState || {};
+    // spec_simulador_v1_1 V2 (Qv2) — valor inicial de una variable persistida: último valor guardado > field_data
+    // (relevamiento) > estado genérico. field_data.js queda como siembra de la PRIMERA vez (equipo sin historia); su
+    // comentario «se siembran … en cada reinicio» deja de valer para las variables persistidas.
+    this._persist = Array.isArray(persist) ? persist : [];
     this._state = this._initialState(role);
+    const usados = [];
+    for (const k of this._persist) {
+      if (k in this._state && typeof last[k] === 'number' && Number.isFinite(last[k])) { this._state[k] = last[k]; usados.push(`${k}=${last[k]}`); }
+    }
+    if (usados.length) console.log(`${this.tag} sigue desde el último valor guardado: ${usados.join(', ')}`);
     this._client = null;
     this._timers = [];
     this._connected = false;
@@ -341,7 +350,11 @@ class SimulatedDevice {
       // _cancelActiveTimers() mata también los setInterval de startPublishing(),
       // por eso se llama startPublishing() al final para reanudarlos.
       this._cancelActiveTimers();
-      this._state = this._initialState(this._role);
+      // V2 (Qz1, Franco) — el reset NO devuelve las persistidas a su valor inicial: el horómetro nunca vuelve atrás
+      // y el tanque no se «llena» solo (una recarga es un evento: escenario de recarga, registrado como ensayo).
+      const keep = {};
+      for (const k of this._persist) if (k in this._state) keep[k] = this._state[k];
+      this._state = { ...this._initialState(this._role), ...keep };
       this._muted.clear();
       this._pinned.clear();   // reset suelta los valores fijados → vuelven a evolucionar
       // S1 — también se limpian las claves del sitio que fijaron los escenarios de este equipo.

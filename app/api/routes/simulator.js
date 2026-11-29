@@ -19,6 +19,7 @@
 // ════════════════════════════════════════════════════════════════════
 
 const express = require('express');
+const mongoose = require('mongoose');   // spec_simulador_v1_1 V2 — lectura cruda de `data` (el modelo es export default)
 const router = express.Router();
 
 import Device from '../models/device.js';
@@ -153,6 +154,24 @@ router.get('/simulator/roster', async (req, res) => {
       { firmwareType: 'wanomi-sim' },
       { dId: 1, password: 1, deviceType: 1, siteId: 1, _id: 0 }
     ).lean();
+    // spec_simulador_v1_1 V2 (Qv2 · Qw3) — último valor GUARDADO de las variables acumulativas que pide el
+    // simulador (?persist=run_hours,fuel_level). La lista la manda el sim desde SIM_PERSIST_VARS, y solo la pide
+    // al arrancar y cuando aparece un equipo nuevo. Sin ?persist la respuesta es la de siempre.
+    const persist = String(req.query.persist || '').split(',').map((s) => s.trim()).filter(Boolean);
+    if (persist.length) {
+      if (persist.length > 10 || !persist.every((v) => /^[a-z][a-z0-9_]*$/.test(v))) {
+        return res.status(400).json({ status: 'error', error: 'persist: hasta 10 nombres de variable en snake_case' });
+      }
+      const data = mongoose.connection.db.collection('data');
+      await Promise.all(devices.map(async (d) => {
+        const last = {};
+        for (const v of persist) {   // índice {dId, variable, time}: una lectura por variable
+          const x = await data.find({ dId: d.dId, variable: v }, { projection: { _id: 0, value: 1 } }).sort({ time: -1 }).limit(1).next();
+          if (x && typeof x.value === 'number' && Number.isFinite(x.value)) last[v] = x.value;
+        }
+        d.last = last;
+      }));
+    }
     return res.json({ status: 'success', data: devices });
   } catch (error) {
     return internalError(res, error);
