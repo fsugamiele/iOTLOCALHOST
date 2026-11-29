@@ -282,6 +282,32 @@ GE-04, y se lo muestra a Franco. **Carga:** Franco, por la UI (Qg3). **Después:
 
 **Reversión:** el mismo `PUT` sin `when`.
 
+**Resultado de F4q3 (2026-11-29 16:03 UTC). Carga de Franco por la UI de producción: OK.**
+- **Control previo** (15:59 UTC): 0 alarmas abiertas y 0 en espera de `graceSec` en A0, A1, GE-04 y GE-07; 0 límites
+  `'running'` cargados.
+- **En Mongo, exactamente la lista de §3:**
+  - **Ficha `cummins-pcc`** (versión 15): aceite < 200 / < 100, refrigerante > 100 / > 105 y rpm > 1575 / > 1725 con
+    `when: 'running'`. Batería (4), combustible (2) y autonomía (2) sin `when`. Los textos de alarma se conservaron.
+  - **Perfil `cummins-pcc1302`:** aceite < 180 y < 198 con `when: 'running'`; se conservaron los 90 códigos y las 5
+    variantes.
+  - Ninguna otra ficha tiene `'running'`.
+- **Edge:** «Reload OK … editadas: 4 [cummins-A0-oil-pressure-low, cummins-A1-oil-pressure, cat-GE-04, cat-GE-07] ·
+  intactas: 67 · keys estado borradas: 4». El reload del perfil, «editadas: 0». Sin «descartada».
+- **Huellas** contra las de antes de F4q2: 71 reglas, **4 nuevas (exactamente esas 4)**, 67 iguales, 0 descartadas.
+- **Reglas resueltas:**
+  - GE-04 → `coolant_temp > 105` con `when {rpm gt 300}`.
+  - GE-07 → `rpm > 1725` con `when {rpm gt 300}`.
+  - A0 → `AND(rpm > 300, AND(rpm > 300, aceite < 200))`; en vivo el umbral efectivo sigue siendo el del perfil.
+- **Panel:** las líneas siguen (`thresholdsFrom`): aceite 200 / 100, refrigerante 100 / 105, rpm 1575 / 1725 (Qg2).
+- **Análisis (30 días, 1,2 s):** bandas de aceite 240,0 / 324,6 kPa (n 3 148), refrigerante 75,0 / 89,4 °C (n 3 149)
+  y rpm 1 492 / 1 509 (n 5 803), con 26, 19 y 27 lecturas de transitorios descartadas. Batería, combustible y
+  autonomía sin banda (Qi4). Aceite < 200 en marcha: 1 superación de 7 min (antes contaba el grupo parado).
+- **Después:**
+  - Alarmas abiertas: solo `cat-AR-08` (otro equipo).
+  - 0 notificaciones de las 4 reglas desde la carga.
+  - Tests de qa OK; `/fichas`, `/devices` e `/history` en 200.
+- **F4 queda completo:** F4a, F4b, F4q1, F4q2, F4qUI y F4q3. Sigue F5a.
+
 ### F4a · Cálculos puros
 | Archivo | Cambio |
 |---|---|
