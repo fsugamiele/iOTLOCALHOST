@@ -1,6 +1,9 @@
 <template>
   <div class="content" style="padding: 1rem;">
     <h3>Históricos</h3>
+    <!-- spec_analisis_f4_f5 F5b (Qa1 · Qg5 · Qj1) — pestañas «Gráfico» (F5a) y «Análisis». -->
+    <el-tabs v-model="tab">
+    <el-tab-pane label="Gráfico" name="grafico">
     <!-- spec_analisis_f4_f5 F5a (Qa1 · Qf7) — uno o más equipos, de cualquier sitio, y hasta 4 series en total. -->
     <p class="text-muted">Elegí uno o más equipos (de cualquier sitio), hasta {{ maxVars }} series y el rango.</p>
 
@@ -67,6 +70,12 @@
         :error="error"
       />
     </card>
+    </el-tab-pane>
+    <!-- lazy: Análisis no consulta nada hasta que se abre la pestaña. -->
+    <el-tab-pane label="Análisis" name="analisis" lazy>
+      <analysis-tab :sites="sites" @grafico="irAGrafico" />
+    </el-tab-pane>
+    </el-tabs>
   </div>
 </template>
 
@@ -77,7 +86,8 @@
 
 import HistoryChart from '@/components/HistoryChart.vue';
 import { fetchHistory } from '@/services/historyClient.js';
-import { Select, Option, OptionGroup } from 'element-ui';
+import { Select, Option, OptionGroup, Tabs, TabPane } from 'element-ui';   // Tabs: mismo import que DocumentacionFicha.vue
+import AnalysisTab from '@/components/analysis/AnalysisTab.vue';   // F5b
 import { MAX_VARIABLES } from '@/utils/multiSeriesChart';
 const HIST_MAX_POINTS = 1500;   // puntos por variable: alcanza para el ancho de cualquier pantalla
 
@@ -89,11 +99,15 @@ export default {
     [Option.name]: Option,
     [Select.name]: Select,
     [OptionGroup.name]: OptionGroup,
+    [Tabs.name]: Tabs,
+    [TabPane.name]: TabPane,
+    AnalysisTab,
   },
   data() {
     return {
       sites: [],
       selectedSiteCode: null,
+      tab:              'grafico',   // F5b — se abre como hoy
       selectedDIds:     [],          // F5a — equipos elegidos, de cualquier sitio
       selectedSeries:   [],          // F5a — claves `dId|variable`, en el orden elegido
       maxVars:          MAX_VARIABLES,   // Qf7 — tope de 4 SERIES en total (no por equipo)
@@ -193,6 +207,16 @@ export default {
       if (!rep) return d.name;
       const s = this.sites.find(x => x.siteCode === d.siteId);
       return `${d.name} (${(s && s.nombre) || d.siteId || 'sin sitio'})`;
+    },
+    // Qg5 + Qk3 — «Análisis gráfico»: pasa a Gráfico REEMPLAZANDO la selección, con ese equipo y sus variables
+    // con banda (hasta 4; el evento ya las trae recortadas). Sin variables con banda, llega sin series.
+    irAGrafico({ dId, variables }) {
+      const d = this.allDevices.find(x => x.dId === dId);
+      if (!d) return;
+      this.selectedSiteCode = d.siteId || null;
+      this.selectedDIds = [d.dId];
+      this.selectedSeries = (variables || []).slice(0, this.maxVars).map(v => `${d.dId}|${v}`);
+      this.tab = 'grafico';
     },
     aplicarDIdDeLaUrl() {
       if (this._dIdAplicado) return;
