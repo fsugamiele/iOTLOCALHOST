@@ -16,6 +16,8 @@ const { FIELD_DATA } = require('./field_data.js');
 // ════════════════════════════════════════════════════════════════════
 const FUEL_CONSUMPTION_L_PER_H       = 3.46;   // DEC-REF-79 (ii)
 const TANK_CAPACITY_L                = 250;    // DEC-REF-79 (i)
+// spec_simulador_v1_1 V3b (Qz2) — nivel de destino del escenario recarga_tanque (configurable, DEC-PROC-3).
+const REFILL_PCT = Number(process.env.SIM_REFILL_PCT) > 0 && Number(process.env.SIM_REFILL_PCT) <= 100 ? Number(process.env.SIM_REFILL_PCT) : 95;
 const FUEL_CONSUMPTION_PCT_PER_TICK  = (FUEL_CONSUMPTION_L_PER_H / TANK_CAPACITY_L) * 100 / 60;
 // spec_deteccion_sifoneo_eficiencia — carga eléctrica nominal del grupo en marcha (kW).
 // Habilita el consumo específico (L/h ÷ kW) para la regla de eficiencia/deficiencia.
@@ -640,7 +642,7 @@ const SCENARIOS = {
   },
 
   fuel_siphon: {
-    description: 'Sifoneo de combustible (motor apagado)',
+    description: 'Sifoneo de combustible (motor apagado). Arranca con el tanque en 75 %: si estaba más bajo, primero lo «llena» (los pasos relativos van en v1.2)',
     roles: ['GEN', 'CUMMINS'],
     duration_ms: 15000,
     noCleanup: true,
@@ -997,6 +999,19 @@ const SCENARIOS = {
   // ni mains_freq (esto es lo que evita la alarma de pérdida de red). Ritmo
   // REAL de fuel (DEC-REF-79-B a): 5 min × 0,02307 %/min = 0,115% invisible,
   // y es correcto. La demostración de autonomía va por fuel_drawdown.
+  // spec_simulador_v1_1 V3b (Qz1 · Qz2) — recarga del tanque. Desde V2 el reset ya no lo llena: una recarga es un
+  // evento. Lanzado por la API queda registrado como ensayo (V3). Nivel de destino: SIM_REFILL_PCT (default 95 %).
+  // El set de fuel_level también mueve el tanque compartido del sitio (device.js:394-396).
+  recarga_tanque: {
+    description: `Recarga de combustible — lleva el tanque al ${REFILL_PCT} %`,
+    roles: ['CUMMINS', 'GEN'],
+    duration_ms: 30000,
+    noCleanup: true,       // el nivel queda recargado
+    steps: [
+      { at: 0, set: { fuel_level: REFILL_PCT } },
+    ],
+  },
+
   weekly_exercise: {
     description: 'Ciclo de ejercicio semanal — arranca motor 5 min con red presente',
     roles: ['ATS'],
@@ -1043,7 +1058,7 @@ const SCENARIOS = {
   //   3) fuel_drawdown sobre el Cummins → variables congeladas en valores
   //      de MOTOR CORRIENDO, que es lo correcto para simular consumo real
   fuel_drawdown: {
-    description: 'Autonomía — baja el tanque cruzando umbrales 48h y 12h en 6 min',
+    description: 'Autonomía — baja el tanque cruzando umbrales 48h y 12h en 6 min. Arranca con el tanque en 70 %: si estaba más bajo, primero lo «llena» (los pasos relativos van en v1.2)',
     roles: ['CUMMINS'],
     duration_ms: 360000,   // 6 min total (12 steps de 30s + 30s de cola)
     noCleanup: true,       // deja el nivel en 15% para operador
