@@ -306,6 +306,7 @@ GE-04, y se lo muestra a Franco. **Carga:** Franco, por la UI (Qg3). **Después:
   - Alarmas abiertas: solo `cat-AR-08` (otro equipo).
   - 0 notificaciones de las 4 reglas desde la carga.
   - Tests de qa OK; `/fichas`, `/devices` e `/history` en 200.
+- **Detalle (Franco, 2026-11-29):** A0 quedó con «rpm > 300» **duplicado**: la regla ya lo tenía en su `crossExpr` y el `when: 'running'` del límite lo vuelve a sumar (`AND(rpm > 300, AND(rpm > 300, aceite < 200))`). A1 queda igual. No tiene efecto en la evaluación; se limpia más adelante, sacando la hoja `rpm > 300` de la regla, que con eso cambiaría de huella.
 - **F4 queda completo:** F4a, F4b, F4q1, F4q2, F4qUI y F4q3. Sigue F5a.
 
 ### F4a · Cálculos puros
