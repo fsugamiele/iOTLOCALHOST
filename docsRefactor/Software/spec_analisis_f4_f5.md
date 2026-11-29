@@ -202,7 +202,53 @@ solo del análisis. Antes de que Franco cargue los `when`:
   «Definí la variable de marcha de la ficha».
 - Archivos (≤ 6, lista exacta en el diff del bloque): `app/pages/fichas.vue` y
   `app/components/fichas/ControllerProfiles.vue`, más lo que haga falta para el texto del límite.
+- **Texto (Franco, 2026-11-28):** «Solo en marcha» en los dos editores, no «Solo con el grupo en marcha»: las fichas no son solo de grupos.
+- **Hallazgo al escribirlo:** `ControllerProfiles.vue:175` armaba los límites al guardar **sin `when`**, así que editar la controladora lo borraba. Se corrige en este bloque.
 - **Prueba:** en P2, revisión visual de Franco.
+- **Resultado de F4qUI (commit `66342de`):** build de Nuxt y reinicio seguido de `node` y `node-p2`. Revisión visual de
+  Franco en P2 OK.
+  - **Ficha con marcha:** tildar y destildar se conserva al guardar (versión v3 en Mongo).
+  - **Ficha sin marcha** y **condición propia:** casillas deshabilitadas, con su aviso. El `when` objeto
+    (batería, grupo en marcha = 1) se conservó al guardar.
+  - **Controladora:** después de 3 guardados desde la pantalla (`PUT /controllerprofiles`), el crítico < 180 kPa
+    **sigue con `when: 'running'`**. Ya no se pierde.
+  - Datos `zz-prueba` limpiados y verificados en Mongo de P2.
+  - **Detalle visto al verificar (anterior a F4qUI, no se corrige ahora):** `PUT /controllerprofiles` reemplaza
+    el documento entero (`findOneAndReplace`, `controllerprofiles.js:91`) y descarta `createdAt`. La fecha de
+    creación queda igual a la del último guardado.
+
+**Resultado de la compuerta de F4q3 (2026-11-28/29, producción, solo lectura).**
+- **Alarmas abiertas:** **0** en A0, A1, GE-04 y GE-07. Las alarmas abiertas viven en `rulefsm.alarmOpen`; la única
+  abierta en producción es `cat-AR-08`, de otro equipo. (`notifications` es historial, sin estado: no sirve para
+  esto.)
+- **Reproducción de 30 días sobre CR00061-CUMMINS** (45 200 lecturas de rpm, aceite y refrigerante; 10 arranques):
+  - con el umbral efectivo del equipo (`deviceLimits.applyDeviceProfile`);
+  - con el FSM del motor: disparo cuando la condición se sostiene `graceSec` (`ruleFsm.js:69-79`), y `cooldownSec`
+    entre avisos;
+  - con `when` = último valor de rpm > 300, como lo evalúa `ruleEngine.js:132-136`.
+
+  **Calibración exacta** contra los disparos reales de 30 días (A1: 1; GE-07: 2; cada uno con su cierre). El backtest
+  del supervisor (`qa/lib/backtest.js`) no servía: para las reglas D no aplica `when` ni `graceSec`.
+
+  | Regla | Condición efectiva | graceSec | Sin `when` | Con `when` | En el margen desde un arranque | En 5 min |
+  |---|---|---|---|---|---|---|
+  | A0 | aceite < 198 kPa (perfil) y rpm > 300 | 420 | 0 | 0 | 0 (60 s) | 0 |
+  | A1 | aceite < 180 kPa (perfil) y rpm > 300 | 60 | 1 | 1 | 0 (60 s) | 0 |
+  | GE-04 | refrigerante > 105 °C (ficha) | 0 | 0 | 0 | 0 (60 s) | 0 |
+  | GE-07 | rpm > 1725 (ficha) | 0 | 2 | 2 | 0 (30 s) | 1 |
+
+- **Lectura:**
+  - **Ninguna dispara en los arranques**, así que no se propone ajuste de duración mínima.
+  - El `when` no cambia ningún disparo en estos 30 días. A0 y A1 ya exigen rpm > 300, y rpm > 1725 ya implica
+    marcha.
+  - El disparo de GE-07 a menos de 5 min de un arranque es la sobrevelocidad del simulador (1800 rpm; la rampa
+    normal llega a 1500), no un transitorio.
+- **Límite de la evidencia:**
+  - Cobertura de ~24 % en los 30 días (S2).
+  - **GE-04 no tuvo eventos**: la reproducción no prueba su comportamiento.
+  - El único cambio real de GE-04 con F4q3 es que deja de disparar con el grupo parado (temperatura que sube después
+    de apagarlo).
+- **Justo antes de la carga:** volver a verificar 0 alarmas abiertas en las 4 reglas.
 
 ### F4q3 · Carga de los `when` en producción (sin código; la hace Franco por la UI; compuerta propia, Qg1)
 **Ficha `cummins-pcc`** (6 de 14 límites):
@@ -428,4 +474,5 @@ con el mismo `PUT` sin `when`.
 | S2 | **Cobertura del simulador:** el 71 % de los últimos 30 días sin dato, por caídas. La banda y el MTBF salen sobre el 29 % restante. | Recon F4/F5 (huecos de hasta 4,5 días). | Abierto; ligado a `ops_recovery_post_reboot` (el simulador no se recupera solo tras un corte). |
 | S4 | **Banda «en reposo» de la tensión de batería**, para detectar el desgaste de la batería. Qi4 deja la banda solo para variables con límites `when: 'running'`. | Firma de Qi4, 2026-11-28. | Abierto; fuera de F4/F5. |
 | H-F4-1 | **Hallazgo DEC-PROC-3:** las variables del código de falla y del horómetro se toman por nombre por defecto (`fault_code`, `run_hours`; `analysisData.js`). La ficha puede cambiarlas (`analysis.faultVariable` / `analysis.hoursVariable`), pero no hay UI para eso. `alarms.js:1257` ya hardcodeaba `'fault_code'`. | Qi1, 2026-11-28. | Registrado; se resuelve si se suma el campo a la UI de Fichas. |
+| H-F4-2 | **La casilla «Solo en marcha» exige `autonomy.fuelVariable` + `runningVariable`.** La variable de marcha vive en la sección Autonomía de la ficha, que solo se guarda si hay combustible (`fichas.vue`: `autonomy` se manda solo con `fuelVariable`; `validateAutonomy` pide tanque y consumo). Un equipo con marcha pero sin tanque no podría usar la casilla. | F4qUI, Franco 2026-11-28. | Registrado; no se cambia ahora. |
 | S3 | **El horómetro del simulador no persiste entre reinicios:** `run_hours` vuelve atrás **9 veces** en 30 días. `horasMotor` ignora esas caídas y las cuenta (`caidas`). Con datos reales, una caída que no sea el desborde del PCC (6553,5 h) sería un hallazgo. | Corrida de F4a contra CR00061-CUMMINS, 2026-11-28. | Abierto; va con S1 (el simulador). |
