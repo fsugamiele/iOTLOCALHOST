@@ -54,6 +54,7 @@
 
       <h5 class="cp-h">Umbrales del fabricante</h5>
       <p class="text-muted cp-small">Reemplazan a los de la ficha en los equipos con esta controladora. Cada umbral lleva su fuente (manual, código, decisión).</p>
+      <p v-if="!tieneMarcha" class="text-muted cp-small">Para usar «Solo en marcha», definí la variable de marcha de la ficha (sección Autonomía).</p>
       <div v-for="(l, i) in form.limits" :key="i" class="cp-lim">
         <select v-model="l.variable" class="form-control" :disabled="!isSuperadmin">
           <option v-for="v in conLimites" :key="v.name" :value="v.name">{{ v.label || v.name }}</option>
@@ -62,6 +63,11 @@
         <select v-model="l.op" class="form-control" :disabled="!isSuperadmin"><option value="lt">menor que</option><option value="lte">menor o igual</option><option value="gt">mayor que</option><option value="gte">mayor o igual</option></select>
         <input v-model="l.value" class="form-control" type="number" step="any" :disabled="!isSuperadmin" :placeholder="unidad(l.variable)">
         <input v-model="l.source" class="form-control cp-src" :disabled="!isSuperadmin" placeholder="fuente (obligatoria)">
+        <!-- F4qUI (Qg3) — umbral solo con el equipo en marcha (la variable de marcha es la de la ficha). -->
+        <label class="cp-marcha cp-small" :title="tieneMarcha ? '' : 'Definí la variable de marcha de la ficha (sección Autonomía).'">
+          <input type="checkbox" :checked="l.when === 'running'" :disabled="!isSuperadmin || (!tieneMarcha && l.when !== 'running')"
+                 @change="$set(l, 'when', $event.target.checked ? 'running' : undefined)"> Solo en marcha
+        </label>
         <span class="text-muted cp-small">ficha: {{ deFicha(l) }}</span>
         <base-button v-if="isSuperadmin" type="danger" size="sm" icon @click="form.limits.splice(i, 1)"><i class="tim-icons icon-trash-simple"></i></base-button>
       </div>
@@ -109,6 +115,7 @@ export default {
   props: { sheet: { type: Object, required: true }, isSuperadmin: { type: Boolean, default: false } },
   data() { return { TIPO, loading: true, perfiles: [], form: null, esNuevo: false, guardando: false, error: '', buscarCodigo: '' }; },
   computed: {
+    tieneMarcha() { const a = this.sheet.autonomy || {}; return !!(a.fuelVariable && a.runningVariable); },   // F4qUI
     conLimites() { return (this.sheet.variables || []).filter((v) => ['float', 'int', 'number'].includes(v.type) || (v.limits || []).length); },
     codigosFiltrados() {
       const q = this.buscarCodigo.trim().toLowerCase();
@@ -172,7 +179,8 @@ export default {
       const profile = {
         deviceType: this.sheet.deviceType, manufacturer: f.manufacturer.trim(), model: f.model.trim(),
         variants: f.variantesTxt.split(',').map((x) => x.trim()).filter(Boolean), source: f.source.trim(),
-        unavailable: f.unavailable, limits: f.limits.map((l) => ({ variable: l.variable, kind: l.kind, op: l.op, value: Number(l.value), unit: this.unidad(l.variable) === 'valor' ? '' : this.unidad(l.variable), source: l.source.trim() })),
+        unavailable: f.unavailable, limits: f.limits.map((l) => ({ variable: l.variable, kind: l.kind, op: l.op, value: Number(l.value), unit: this.unidad(l.variable) === 'valor' ? '' : this.unidad(l.variable), source: l.source.trim(),
+          ...(l.when === 'running' ? { when: 'running' } : {}) })),   // F4qUI — sin esto, editar la controladora borraba el when
         install: f.installTxt.split('\n').map((x) => x.trim()).filter(Boolean), faultCodes: f.faultCodes, notes: f.notes,
       };
       try {
@@ -204,7 +212,8 @@ export default {
 .cp-h { margin: 10px 0 0; font-size: 14px; font-weight: 700; }
 .cp-vars { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; }
 .cp-var { display: inline-flex; align-items: center; gap: 5px; margin: 0; }
-.cp-lim { display: grid; grid-template-columns: 1.4fr .8fr 1fr .8fr 2fr auto auto; gap: 6px; align-items: center; }
+.cp-lim { display: grid; grid-template-columns: 1.4fr .8fr 1fr .8fr 2fr auto auto auto; gap: 6px; align-items: center; }
+.cp-marcha { display: flex; align-items: center; gap: 4px; white-space: nowrap; margin: 0; }
 .cp-ta { min-height: 60px; }
 .cp-codes { max-height: 260px; overflow: auto; display: flex; flex-direction: column; gap: 6px; border: 1px solid rgba(128, 128, 128, .3); border-radius: 10px; padding: 8px 10px; font-size: 13px; }
 .cp-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; margin-top: 8px; }

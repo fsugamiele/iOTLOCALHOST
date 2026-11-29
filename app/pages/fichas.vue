@@ -328,6 +328,15 @@
               <i class="tim-icons icon-trash-simple"></i>
             </base-button>
           </div>
+          <!-- spec_analisis_f4_f5 F4qUI (Qg3) — el límite solo vale con el equipo en marcha (when 'running'). -->
+          <div class="col-12 mb-1">
+            <label class="ficha-marcha mb-0" :class="{ 'text-muted': !!avisoMarcha(l) }">
+              <input type="checkbox" :checked="l.when === 'running'" :disabled="!!avisoMarcha(l) && l.when !== 'running'"
+                     @change="$set(l, 'when', $event.target.checked ? 'running' : undefined)">
+              Solo en marcha
+            </label>
+            <small v-if="avisoMarcha(l)" class="text-muted ml-2">{{ avisoMarcha(l) }}</small>
+          </div>
           <div class="col-12 mb-1">
             <a href="#" class="ficha-tx-tog" @click.prevent="$set(l.texts, 'open', !l.texts.open)">
               {{ l.texts.open ? '▾' : '▸' }} Textos de la alarma
@@ -384,7 +393,7 @@
             <td>
               <span v-if="!(row.limits || []).length" class="text-muted">—</span>
               <span v-for="(l, j) in row.limits" :key="j" class="badge badge-warning mr-1">
-                {{ l.kind }}: {{ OPERATOR_LABELS[l.op] || l.op }} {{ l.value }} {{ l.unit || '' }}<template v-if="l.byBatteryTech && l.byBatteryTech.lifepo4"> · litio {{ l.byBatteryTech.lifepo4.value }}</template><template v-if="l.texts"> · textos</template>
+                {{ l.kind }}: {{ OPERATOR_LABELS[l.op] || l.op }} {{ l.value }} {{ l.unit || '' }}<template v-if="l.byBatteryTech && l.byBatteryTech.lifepo4"> · litio {{ l.byBatteryTech.lifepo4.value }}</template><template v-if="l.when === 'running'"> · en marcha</template><template v-if="l.texts"> · textos</template>
               </span>
             </td>
           </template>
@@ -562,6 +571,15 @@ export default {
     openDocumentacion(row) { this.docSheet = row; this.docModal = true; },   // spec_documentacion_fichas_f2c C1
     // Auditoría 2026-10-14 (F-04) — arma el bloque autonomy conservando los campos
     // que el form no edita (flowVariable/flowScale/minDropPct). Vacío → no se envía.
+    // F4qUI — por qué la casilla «Solo en marcha» no se puede usar (vacío = se puede). Una condición con forma de
+    // objeto (ficha GEN) no se toca. 'running' exige la variable de marcha de «Autonomía», que solo se guarda con
+    // combustible (hallazgo H-F4-2 de la spec F4/F5).
+    avisoMarcha(l) {
+      if (l.when && typeof l.when === 'object') return 'Condición propia de la ficha.';
+      const a = this.newSheet.autonomy || {};
+      if (!a.fuelVariable || !a.runningVariable) return 'Definí la variable de marcha de la ficha (sección Autonomía).';
+      return '';
+    },
     buildAutonomyPayload(a) {
       const out = { ...a };
       out.tankCapacity = Number(a.tankCapacity);
@@ -898,5 +916,6 @@ export default {
   border-radius: 4px;
 }
 .ficha-tx-tog { font-size: 12px; }
+.ficha-marcha { display: inline-flex; align-items: center; gap: 6px; font-size: .85rem; cursor: pointer; }   /* F4qUI */
 .ficha-tx { border-left: 3px solid #e2e8f0; padding: 6px 0 4px 10px; margin-top: 4px; }
 </style>
