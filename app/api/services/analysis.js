@@ -162,21 +162,29 @@ function deriva(serie7d, intervalos, b, { label = 'La variable', tzMin = -180, f
 
 // Fallas frecuentes: activación = la lectura pasa a un código ≠ 0 distinto del anterior. La primera lectura del
 // período no cuenta (la falla pudo empezar antes). Diccionario = faultCodes del perfil.
-function pareto(serieFault, faultCodes) {
+// spec_simulador_v1_1 V3 (Qv3) — `ensayos` = [{ t0, t1 }]: una activación adentro queda «en ensayo» (`ensayo`) y no
+// cuenta como falla definida para el MTBF.
+function pareto(serieFault, faultCodes, ensayos = []) {
+  const enEnsayo = (t) => (ensayos || []).some((e) => t >= e.t0 && t < e.t1);
   const dic = new Map((faultCodes || []).map((f) => [Number(f.code), f]));
   const cuenta = new Map();
   const s = (serieFault || []).filter((x) => Number.isFinite(Number(x.v)));
   for (let i = 1; i < s.length; i++) {
     const c = Number(s[i].v);
-    if (c && c !== Number(s[i - 1].v)) { const e = cuenta.get(c) || { veces: 0, ultima: null }; e.veces++; e.ultima = s[i].t; cuenta.set(c, e); }
+    if (c && c !== Number(s[i - 1].v)) {
+      const e = cuenta.get(c) || { veces: 0, ensayo: 0, ultima: null };
+      if (enEnsayo(s[i].t)) e.ensayo++; else { e.veces++; e.ultima = s[i].t; }
+      cuenta.set(c, e);
+    }
   }
   const items = [...cuenta.entries()].map(([code, e]) => {
     const f = dic.get(code);
-    return { code, veces: e.veces, ultima: e.ultima, name: f ? f.name : null, type: f ? f.type : null, causes: f ? (f.causes || []) : [] };
-  }).sort((a, b) => b.veces - a.veces || a.code - b.code);
-  // Qf5 — falla definida = código de tipo parada.
+    return { code, veces: e.veces, ensayo: e.ensayo, ultima: e.ultima, name: f ? f.name : null, type: f ? f.type : null, causes: f ? (f.causes || []) : [] };
+  }).sort((a, b) => b.veces - a.veces || b.ensayo - a.ensayo || a.code - b.code);
+  // Qf5 — falla definida = código de tipo parada, FUERA de ensayo (V3, Qv3).
   const paradas = items.filter((x) => x.type === 'shutdown').reduce((a, x) => a + x.veces, 0);
-  return { items, total: items.reduce((a, x) => a + x.veces, 0), paradas };
+  const paradasEnsayo = items.filter((x) => x.type === 'shutdown').reduce((a, x) => a + x.ensayo, 0);
+  return { items, total: items.reduce((a, x) => a + x.veces, 0), totalEnsayo: items.reduce((a, x) => a + x.ensayo, 0), paradas, paradasEnsayo };
 }
 
 // Horas de motor del período: suma de incrementos del horómetro. Si cae desde cerca del tope a cerca de 0 es

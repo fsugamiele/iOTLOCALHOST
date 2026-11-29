@@ -10,10 +10,21 @@ const PERIODOS = { '24h': DIA, '7d': 7 * DIA, '30d': 30 * DIA };   // Qf8
 const BANDA_MS = 30 * DIA;                                            // Qf2: la banda, siempre sobre 30 días
 const DERIVA_MS = 7 * DIA;
 // Sube cuando cambia el cálculo: invalida la caché aunque no cambie nada del equipo.
-const ALG_VERSION = 1;
+const ALG_VERSION = 2;   // spec_simulador_v1_1 V3: fallas en ensayo (invalida la caché vieja)
 // Qi1 (firmada) — sin configuración propia hoy: default por nombre; la ficha puede cambiarlos con
 // `analysis.faultVariable` / `analysis.hoursVariable`. Hallazgo DEC-PROC-3 (spec F4/F5 §9; alarms.js:1257 ya usa 'fault_code').
 const FAULT_VAR = 'fault_code', HOURS_VAR = 'run_hours';
+
+// spec_simulador_v1_1 V3 (Qw4 · Qz4) — filtro de corridas de ensayo que tocan el período: del mismo equipo o de su
+// sitio, y que no terminaron antes de `desde` (abiertas incluidas). $and de dos $or (no dos $or en el mismo objeto).
+function filtroCorridas(dId, siteId, desde, hasta) {
+  return { $and: [
+    { $or: [{ dId }, ...(siteId ? [{ siteId }] : [])] },
+    { $or: [{ end: null }, { end: { $gt: new Date(desde) } }] },
+    { start: { $lt: new Date(hasta) } },
+  ] };
+}
+const TOPE_SET_MS = 24 * 3600000;   // un set sin release se da por terminado a las 24 h (Qw4)
 
 // Límites separados por origen (el análisis dibuja las dos líneas; deviceLimits.js las colapsa).
 function limitesDe(variable, sheetVar, profile, device) {
@@ -109,7 +120,12 @@ async function calcular(db, ctx, period, ahora) {
     };
   });
 
-  const fallas = A.pareto(enPeriodo(faultVar), profile && profile.faultCodes);
+  // V3 — ensayos del período (equipo o sitio, Qz4) y desde cuándo se registran.
+  const corridas = await db.collection('simruns').find(filtroCorridas(device.dId, device.siteId, desde, hasta)).toArray();
+  const ensayos = corridas.map((c) => ({ t0: +c.start, t1: c.end ? +c.end : Math.min(+c.start + TOPE_SET_MS, hasta) }));
+  const primera = await db.collection('simruns').find({}).sort({ start: 1 }).limit(1).next();
+  const fallas = A.pareto(enPeriodo(faultVar), profile && profile.faultCodes, ensayos);
+  fallas.ensayos = { n: ensayos.length, registradosDesde: primera ? +primera.start : null, desde };
   const horas = A.horasMotor(enPeriodo(hoursVar));
   const combustible = fuelVar ? A.proximaCarga(enPeriodo(fuelVar), { freqS: freq(fuelVar), latidoS, desde, hasta }) : null;
 
@@ -130,4 +146,4 @@ async function calcular(db, ctx, period, ahora) {
   };
 }
 
-module.exports = { PERIODOS, ALG_VERSION, contexto, huella, calcular, limitesDe };
+module.exports = { PERIODOS, ALG_VERSION, contexto, huella, calcular, limitesDe, filtroCorridas };

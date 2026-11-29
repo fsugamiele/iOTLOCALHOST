@@ -171,4 +171,39 @@ t('próxima carga (Qh2): cobertura ≥ 50 % sin marca; sin consumo; una sola lec
   assert.strictEqual(A.proximaCarga(serie([50])), null);
 });
 
+t('pareto (V3): una activación dentro de un ensayo cuenta en `ensayo`, no en `veces`', () => {
+  const dic = [{ code: 415, name: 'Aceite', type: 'shutdown' }, { code: 141, name: 'Sensor', type: 'warning' }];
+  const s = serie([0, 415, 0, 415, 0, 141]);                 // activaciones a los 1, 3 y 5 min
+  const p = A.pareto(s, dic, [{ t0: T0 + 2 * M, t1: T0 + 4 * M }]);   // ensayo de 2 a 4 min: la 415 de los 3 min
+  const x = p.items.find((i) => i.code === 415);
+  assert.strictEqual(x.veces, 1); assert.strictEqual(x.ensayo, 1);
+  assert.strictEqual(p.total, 2); assert.strictEqual(p.totalEnsayo, 1);
+});
+
+t('pareto (V3): una parada en ensayo no suma a `paradas` y el MTBF pasa a insuficiente', () => {
+  const dic = [{ code: 415, name: 'Aceite', type: 'shutdown' }];
+  const s = serie([0, 415, 0, 415, 0, 415, 0, 415, 0, 415]);   // 5 paradas
+  assert.strictEqual(A.mtbf(A.pareto(s, dic).paradas, 100).estado, 'ok');
+  const p = A.pareto(s, dic, [{ t0: T0, t1: T0 + 4 * M }]);   // las de los 1 y 3 min, en ensayo
+  assert.strictEqual(p.paradas, 3); assert.strictEqual(p.paradasEnsayo, 2);
+  assert.strictEqual(A.mtbf(p.paradas, 100).estado, 'insuficiente');
+});
+
+t('pareto (V3): sin ensayos el resultado es el de siempre', () => {
+  const dic = [{ code: 415, name: 'Aceite', type: 'shutdown' }];
+  const s = serie([0, 415, 0, 415]);
+  const a = A.pareto(s, dic), b = A.pareto(s, dic, []);
+  assert.deepStrictEqual(a, b); assert.strictEqual(a.items[0].ensayo, 0); assert.strictEqual(a.totalEnsayo, 0);
+});
+
+t('filtro de corridas (V3, ajuste 1): $and de dos $or, sin dos $or en el mismo objeto', () => {
+  const AD = require('./analysisData.js');
+  const f = AD.filtroCorridas('dIdA', 'CR00061', 1000, 2000);
+  assert.deepStrictEqual(Object.keys(f), ['$and']);
+  assert.deepStrictEqual(f.$and[0], { $or: [{ dId: 'dIdA' }, { siteId: 'CR00061' }] });
+  assert.deepStrictEqual(f.$and[1], { $or: [{ end: null }, { end: { $gt: new Date(1000) } }] });
+  assert.deepStrictEqual(f.$and[2], { start: { $lt: new Date(2000) } });
+  assert.deepStrictEqual(AD.filtroCorridas('dIdA', null, 1000, 2000).$and[0], { $or: [{ dId: 'dIdA' }] });   // sin sitio: solo el equipo
+});
+
 console.log(`\n${ok} pruebas OK`);

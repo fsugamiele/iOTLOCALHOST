@@ -29,6 +29,8 @@ import Site from '../models/site.js';
 const checkAuth = require('../middlewares/authentication.js').checkAuth;
 const { buildReadFilter, buildWriteFilter } = require('../middlewares/scope.js');
 const SimScript = require('../models/sim_script.js');
+const SimRun = require('../models/sim_run.js');                 // spec_simulador_v1_1 V3
+const { autor } = require('../services/autor.js');              // C1a — autor de la corrida
 const runner = require('../services/simScriptRunner.js');
 
 // DEC-REF-100 D-8 (F8) — límites firmados del generador de escenarios.
@@ -97,6 +99,35 @@ function validateValueForWidget(widget, value) {
 }
 
 // Publica al control topic con QoS 1 + callback (entrega garantizada)
+// ─── spec_simulador_v1_1 V3 (Qv3 · Qw4 · Qz4) — corridas de ensayo ─────────────────────────────
+// Margen después del fin de un ensayo para lo que deje latcheado (configurable, DEC-PROC-3).
+const MARGEN_MS = (Number(process.env.SIM_RUN_MARGIN_MIN) > 0 ? Number(process.env.SIM_RUN_MARGIN_MIN) : 15) * 60000;
+// El análisis se guarda en caché 1 h (F4b): una corrida nueva o cerrada la invalida para el equipo y su sitio.
+async function invalidarAnalisis(dId, siteId) {
+  const ids = siteId ? (await Device.find({ siteId }, { dId: 1, _id: 0 }).lean()).map((d) => d.dId) : [];
+  await mongoose.connection.db.collection('analysiscaches').deleteMany({ dId: { $in: [...new Set([dId, ...ids])] } });
+}
+// Registra una corrida. Nunca rompe el comando: si falla, avisa en el log y el ensayo sigue.
+async function registrarCorrida(req, dId, kind, name, duracionMs, extra = {}) {
+  try {
+    const a = await autor(req), dev = await Device.findOne({ dId }, { siteId: 1, _id: 0 }).lean(), now = Date.now();
+    const siteId = (dev && dev.siteId) || null;
+    await SimRun.create({ dId, siteId, kind, name, by: a.by, byName: a.byName, start: new Date(now),
+      end: duracionMs == null ? null : new Date(now + duracionMs + MARGEN_MS), ...extra });
+    await invalidarAnalisis(dId, siteId);
+  } catch (e) { console.error(`[simulator] no se pudo registrar la corrida (${kind} ${dId}): ${e.message}`); }
+}
+// Cierra corridas: fin = ahora + margen (lo latcheado sigue contando un rato). Solo acorta, nunca alarga.
+async function cerrarCorridas(filtro) {
+  try {
+    const fin = new Date(Date.now() + MARGEN_MS);
+    const abiertas = await SimRun.find({ ...filtro, $or: [{ end: null }, { end: { $gt: fin } }] }, { dId: 1, siteId: 1 }).lean();
+    if (!abiertas.length) return;
+    await SimRun.updateMany({ _id: { $in: abiertas.map((x) => x._id) } }, { $set: { end: fin } });
+    for (const k of new Set(abiertas.map((x) => `${x.dId}|${x.siteId || ''}`))) { const [d, s] = k.split('|'); await invalidarAnalisis(d, s || null); }
+  } catch (e) { console.error(`[simulator] no se pudieron cerrar corridas: ${e.message}`); }
+}
+
 function publishCommand(dId, command) {
   return new Promise((resolve, reject) => {
     if (!global.mqttClient || !global.mqttClient.connected) {
@@ -286,6 +317,7 @@ router.post('/simulator/trigger', checkAuth, async (req, res) => {
     };
 
     await publishCommand(dId, command);
+    await registrarCorrida(req, dId, 'trigger', sensor, Number(duration_ms) > 0 ? Number(duration_ms) : 5000);   // V3 — 5 s = default del device
     return res.json({ status: 'success', dId, sensor, command });
 
   } catch (error) {
@@ -328,6 +360,7 @@ router.post('/simulator/set', checkAuth, async (req, res) => {
 
     const command = { command: 'set_sensor', sensor, value };
     await publishCommand(dId, command);
+    await registrarCorrida(req, dId, 'set', sensor, null);   // V3 — abierta hasta release / reset (tope 24 h al leer)
     return res.json({ status: 'success', dId, sensor, value });
 
   } catch (error) {
@@ -362,6 +395,7 @@ router.post('/simulator/scenario', checkAuth, async (req, res) => {
 
     const command = { command: 'scenario', value: name };
     await publishCommand(dId, command);
+    await registrarCorrida(req, dId, 'scenario', name, (SCENARIOS[name] && SCENARIOS[name].duration_ms) || 0);   // V3
     return res.json({ status: 'success', dId, scenario: name });
 
   } catch (error) {
@@ -415,6 +449,7 @@ router.post('/simulator/release', checkAuth, async (req, res) => {
     if (!isValidSensorName(sensor)) return badRequest(res, 'Invalid or missing sensor name');
     await resolveDeviceAndTemplate(req, dId);
     await publishCommand(dId, { command: 'release_sensor', sensor });
+    await cerrarCorridas({ dId, kind: 'set', name: sensor });   // V3
     return res.json({ status: 'success', dId, sensor });
   } catch (error) {
     if (error.statusCode) return res.status(error.statusCode).json({ status: 'error', error: error.message });
@@ -444,6 +479,7 @@ router.post('/simulator/reset', checkAuth, async (req, res) => {
 
     const command = { command: 'reset' };
     await publishCommand(dId, command);
+    await cerrarCorridas({ dId });   // V3
     return res.json({ status: 'success', dId });
 
   } catch (error) {
@@ -658,6 +694,9 @@ router.post('/simulator/scripts/:id/run', checkAuth, async (req, res) => {
     await validateScriptSteps(req, script.siteId, script.steps);
 
     const run = runner.startRun({ script, userId: req.userData._id, publishCommand });
+    // V3 — una corrida por equipo del guion; duración = último paso. El runner publica sin registrar nada.
+    const totalMs = Math.max(0, ...script.steps.map((s) => Number(s.atSec) || 0)) * 1000;
+    for (const id of [...new Set(script.steps.map((s) => s.dId))]) await registrarCorrida(req, id, 'script', script.name, totalMs, { scriptRunId: String(script._id) });
     return res.json({ status: 'success', data: run });
   } catch (error) {
     return scriptError(res, error);
@@ -672,6 +711,7 @@ router.post('/simulator/scripts/:id/stop', checkAuth, async (req, res) => {
     const script = await SimScript.findOne({ ...readFilter, _id: req.params.id }).lean();
     if (!script) return notFound(res);
     const stopped = runner.stopRun(script.siteId);
+    await cerrarCorridas({ kind: 'script', siteId: script.siteId });   // V3
     if (!stopped) {
       return res.status(409).json({ status: 'error', error: 'No hay guion en ejecución en ese sitio' });
     }
