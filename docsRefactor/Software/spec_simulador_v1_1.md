@@ -244,6 +244,54 @@ El simulador, sin las variables del compose, se comporta como antes: no persiste
 Nada se rompió, pero el despliegue de V2 y V3 quedó «medio hecho»: hay que cerrar V3c y V1 y hacer el despliegue
 conjunto cuanto antes.
 
+### V3c · Corridas de ensayo pasadas, reconstruidas del log (Qz5, Qz8–Qz10)
+**Fuente:** el log de `node` (morgan) solo registra «POST /api/simulator/… 200», sin hora, equipo ni escenario. Se usó
+el log del **simulador** (`docker logs -t wanomi-sim`): cada comando recibido con su equipo (`[sitio/rol] CMD …`),
+con la hora que guarda Docker en cada línea. Cubre desde el **2026-10-16 00:51 (ARG)**.
+- 2075 comandos → **1042 corridas** con las reglas de Qw4: 123 escenarios (todos en el catálogo), 908 `set` y 11
+  silencios. Los `snapshot` (914) no cuentan.
+- Unidas por solape en el mismo sitio: **42 sesiones**, 367 h.
+- Cobertura: de las 23 activaciones de falla de CR00061-CUMMINS desde el 01/10, **21 caen en una sesión**. Las dos 488
+  del 06/10 y del 13/10 son anteriores al log y **quedan como reales** (Franco).
+
+**Firmas de Franco (2026-12-06):**
+- **Qz8:** se mantiene el tope de 24 h para los `set` sin `reset` (25 corridas).
+- **Qz9:** `dId: "(no identificado)"` cuando la sesión no es de un solo equipo identificado (26 de 42; el log dice
+  «CR00061/ELTEK» y hay 4). **Ninguna pantalla lo muestra:** al análisis solo llegan la cantidad de ensayos y desde
+  cuándo se registran (`analysisData.js:128`).
+- **Qz10:** **una corrida por sesión** (42). `kind` = comando principal (29 `scenario`, 13 `set`); el detalle de
+  comandos en `name`; `byName: «reconstruido del log»`.
+
+**Prueba en P2:** la carga inserta 42 y vacía la caché; una segunda carga se niega; el filtro de 30 días da 13
+sesiones de CR00061, 1 de CR00015 y 0 de otro sitio; el borrado deja 0.
+
+**Análisis de CR00061-CUMMINS (30 d), simulado en memoria y después real en producción:**
+
+| | Antes (0 corridas) | Con las 42 sesiones |
+|---|---|---|
+| Ensayos en el período | 0 | **13** |
+| Registrados desde | — | 15/10 21:52 (ARG) |
+| Fallas reales / en ensayo | 11 / 0 | **0 / 11** |
+| Paradas reales / en ensayo | 6 / 0 | **0 / 6** |
+| MTBF | ≈ 14,2 h (6 paradas en 85,1 h de motor) | **datos insuficientes (0 de 5)** |
+| Bandas, superaciones, horas de motor y arranques | — | idénticos |
+
+**Carga en producción (2026-12-06):** 42 documentos (`MODO=cargar`); el análisis real da exactamente lo de la tabla.
+Los archivos quedan en `tools/simruns_reconstruidas/`: `sesiones.json` (los 42), `cargar.js`, y los dos scripts que
+los generaron.
+
+**Reversión:**
+```
+{ echo -n "const DOCS = "; cat tools/simruns_reconstruidas/sesiones.json; echo ";"; cat tools/simruns_reconstruidas/cargar.js; } \
+  | docker exec -i -e MODO=borrar -w /home/node/app node node -
+# o, en Mongo:
+db.simruns.deleteMany({ byName: "reconstruido del log" }); db.analysiscaches.deleteMany({})
+```
+
+**Hallazgo (al simular):** la lectura del análisis (`analysisData.js`, función `leer`) pide `time ≥ desde` **sin tope
+superior**. Una lectura llegada segundos después de `ahora` se cuela, y dos cálculos seguidos pueden diferir en un
+valor. Se corrige en V1 (`time < hasta`).
+
 ## 3 · Qué cambia en producción
 | Bloque | Datos históricos | Reglas | Análisis |
 |---|---|---|---|
