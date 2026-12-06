@@ -73,6 +73,30 @@ toca hasta el despliegue, y entonces se reinicia **una sola vez**.
 **Prueba:** el hallazgo con los datos reales de producción (solo lectura). Hoy tiene que aparecer para los sitios del
 simulador, por los huecos.
 
+**Firmas y resultado de V1 (2026-12-06):** V1 se divide en **V1a** (runbook y alerta de cobertura) y **V1b** (tope
+superior en la lectura del análisis), por el límite de archivos.
+- **Runbook, punto 3 (Franco):** se recomienda la **tarea programada «Al iniciar el sistema»** (o un motor Docker que
+  corra sin sesión iniciada). El **inicio de sesión automático** de Windows va solo como **último recurso**, con la
+  advertencia de que deja la PC sin contraseña.
+- **Qz11:** 80 % de cobertura en 24 h.
+- **Qz12:** despliegue conjunto hoy o mañana, **antes del martes 08/12 10:00 (ARG)**, para que el primer ejercicio
+  automático salga esa semana.
+- **V1a (commit `f5d6182`):**
+  - `docs/runbook_host_siempre_encendido.md` (nuevo), con un puntero desde `runbook_emqx_saver.md`;
+  - `qa/checks/dataHealth.js`: hallazgo **COBERTURA** por sitio (`QA_COV_WINDOW_H` 24, `QA_COV_MIN_PCT` 80,
+    `QA_COV_SLOT_MIN` 5), con el mayor hueco de la ventana; `closeAbsent` también lo cierra;
+  - sus textos en `qaFormat.js` y en los 4 diccionarios de `FichaHallazgo.vue`;
+  - `qa/test/coverage.test.js`: 6 de 6 (100 %, 50 % con 12 h apagada, una noche apagada da < 80 %, tramos de 5 min,
+    huecos en los bordes, sin lecturas).
+  - **Vista previa en producción (solo lectura):** los 5 sitios con 100 % en las últimas 24 h (sin cortes desde el
+    03/12): hoy no habría hallazgos.
+- **V1b (commit `e827341`):**
+  - `analysisData.js`: `consultaLectura` en [desde, hasta), y `ALG_VERSION` 3;
+  - `analysis.test.js`: 29 de 29;
+  - `tools/analysis_check.js`: las consultas usan también [desde, ahora). **Corrección pendiente de V3:** compara
+    fallas y paradas **reales + en ensayo**, porque Mongo no sabe de ensayos. Con las 42 corridas cargadas marcaba 3
+    diferencias falsas; ahora **todo coincide**.
+
 ### V2 · Persistir las variables acumulativas (Qv2, Qw3)
 | Archivo | Cambio |
 |---|---|
