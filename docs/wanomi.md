@@ -12914,3 +12914,8 @@ GEN no tiene `coolant_temp` → su accumulator de aceite queda pendiente de defi
    `auditoria_umbrales_fabricante_2026-10-20.md` (actualizada: línea de estado, P3 y §7 Qr1; el resto igual).
 
 **Push:** no hecho (sin orden de Franco).
+
+**Push #93 (2026-12-06, orden de Franco):** `git push origin feature/analisis-equipos`, `c202606..75015cc` (2 commits:
+`dece7eb` DEC-REF-153 y `75015cc` DEC-REF-154; 5 archivos .md). Revisión previa: sin `.env`, `*.archive`, `backups/`,
+`sites_real.json`, `devices_state.json`, credenciales, PDF ni binarios. Hash remoto = local (`75015cc`). Este registro
+queda en un commit local, sin subir.
