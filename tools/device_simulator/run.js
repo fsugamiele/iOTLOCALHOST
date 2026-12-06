@@ -10,6 +10,7 @@
 const api = require('./lib/api.js');
 const { SimulatedDevice } = require('./lib/device.js');
 const engine = require('./lib/sensor-engine.js');
+const ejercicio = require('./lib/ejercicio.js');   // spec_simulador_v1_1 V4
 
 const ROSTER_TOKEN = process.env.EMQX_API_TOKEN;   // gate M2M del roster (mismo secreto que webhooks)
 const POLL_MS = (Number(process.env.SIM_POLL_SEC) || 45) * 1000;
@@ -120,34 +121,31 @@ async function main() {
   await reconcile();
   console.log(`\n${devices.size} device(s) online. Poll cada ${POLL_MS / 1000}s. Ctrl+C para parar.\n`);
 
-  // DEC-REF-77-A / -79-B — scheduler del ejercicio semanal. Itera los ATS
-  // ACTUALES en cada tick (así toma los que entren por poll). Guarda de
-  // cadencia >= duración + margen 1 min (si no, un disparo cancela el apagado
-  // del anterior y el motor no para — DEC-REF-79 iii).
-  // Banco de pruebas manual (Franco): los escenarios se accionan A MANO. El
-  // scheduler automático queda DESACTIVADO por default (antes arrancaba/paraba el
-  // grupo solo cada 30 min → parecía flapping). Re-activable con WEEKLY_EXERCISE_ENABLED=true.
+  // spec_simulador_v1_1 V4 (Qv5 · Qw1 · Qw2 · Qw5 · Qz6 · Qz7) — ejercicio semanal por DÍA Y HORA de reloj (reemplaza el
+  // setInterval desde el arranque de DEC-REF-77-A / -79-B, que con reinicios cada 1–2 días nunca llegaba a 7 días).
+  // Se revisa cada 30 s y dispara una vez en el minuto programado; no recupera ejercicios perdidos. Solo los ATS de
+  // los sitios de WEEKLY_EXERCISE_SITES. NO se registra como ensayo (Qw5): lo lanza el simulador, no la API.
   if (process.env.SIMULATOR_MODE === 'true' && process.env.WEEKLY_EXERCISE_ENABLED === 'true') {
-    const intervalMin = Number(process.env.WEEKLY_EXERCISE_INTERVAL_MIN) || 30;
-    const intervalMs = intervalMin * 60 * 1000;
-    const exerciseDurationMs = engine.SCENARIOS.weekly_exercise.duration_ms;
-    const minCadenceMs = exerciseDurationMs + 60 * 1000;
-    if (intervalMs < minCadenceMs) {
-      console.error(
-        `Weekly exercise scheduler ABORTED — WEEKLY_EXERCISE_INTERVAL_MIN=${intervalMin} ` +
-        `es menor que el mínimo ${Math.ceil(minCadenceMs / 60000)} min.`
-      );
-    } else {
-      console.log(`Weekly exercise scheduler ACTIVE — cadence ${intervalMin} min · duración ${exerciseDurationMs / 60000} min\n`);
-      setInterval(() => {
-        for (const dev of devices.values()) {
-          if (dev.role === 'ATS') {
-            console.log(`${dev.tag} weekly_exercise triggered by scheduler`);
-            dev.runScenario('weekly_exercise');
-          }
+    const cfg = {
+      dia: process.env.WEEKLY_EXERCISE_DAY != null && process.env.WEEKLY_EXERCISE_DAY !== '' ? Number(process.env.WEEKLY_EXERCISE_DAY) : 2,
+      hora: process.env.WEEKLY_EXERCISE_TIME || '10:00',
+      tz: process.env.WEEKLY_EXERCISE_TZ || 'America/Argentina/Buenos_Aires',
+    };
+    const sitios = ejercicio.sitiosDe(process.env.WEEKLY_EXERCISE_SITES);
+    let ultima = null;
+    console.log(`Ejercicio semanal ACTIVO — día ${cfg.dia} (0 = domingo) a las ${cfg.hora} (${cfg.tz}) · ` +
+      `${engine.SCENARIOS.weekly_exercise.duration_ms / 60000} min · sitios: ${sitios.length ? sitios.join(', ') : '(ninguno)'}\n`);
+    setInterval(() => {
+      const f = ejercicio.toca(new Date(), cfg, ultima);
+      if (!f) return;
+      ultima = f;
+      for (const dev of devices.values()) {
+        if (dev.role === 'ATS' && sitios.includes(dev.siteCode)) {
+          console.log(`${dev.tag} weekly_exercise (programado ${f} ${cfg.hora})`);
+          dev.runScenario('weekly_exercise');
         }
-      }, intervalMs);
-    }
+      }
+    }, 30000);
   }
 
   // Poll de reconciliación (DEC-REF-110 D-2): altas/bajas en caliente.

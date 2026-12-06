@@ -203,6 +203,12 @@ services:
       API_PORT: 3001
       # spec_simulador_v1_1 V2 (Qv2 · Qw3) — variables acumulativas que siguen desde su último valor guardado.
       SIM_PERSIST_VARS: run_hours,fuel_level
+      # spec_simulador_v1_1 V4 (Qv5 · Qw1 · Qz7) — ejercicio semanal: martes (2) 10:00, hora de Argentina, 10 min, solo
+      # los ATS de estos sitios.
+      WEEKLY_EXERCISE_ENABLED: "true"
+      WEEKLY_EXERCISE_DAY: "2"
+      WEEKLY_EXERCISE_TIME: "10:00"
+      WEEKLY_EXERCISE_SITES: CR00061
 
     volumes:
       # Autocontenido: tools/device_simulator trae su propio node_modules

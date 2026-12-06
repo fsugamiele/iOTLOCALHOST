@@ -1013,14 +1013,14 @@ const SCENARIOS = {
   },
 
   weekly_exercise: {
-    description: 'Ciclo de ejercicio semanal — arranca motor 5 min con red presente',
+    description: 'Ciclo de ejercicio semanal — arranca el motor 10 min con red presente (DEC-REF-77 iii, máximo)',
     roles: ['ATS'],
-    duration_ms: 300000,   // 5 min reales, observables
+    duration_ms: 600000,   // spec_simulador_v1_1 Qw1: 10 min (con 5, la banda tardaba en juntar 30 lecturas en marcha)
     // noCleanup:false — cleanup restaura ATS al initial (gen_status='STOPPED')
     steps: [
       { at: 0,      set: { gen_status: 'STARTING' } },
       { at: 5000,   set: { gen_status: 'RUNNING', gen_voltage: 220.0, gen_freq: 50.0 } },
-      { at: 290000, set: { gen_status: 'STOPPED', gen_voltage: 0, gen_freq: 0 } },
+      { at: 590000, set: { gen_status: 'STOPPED', gen_voltage: 0, gen_freq: 0 } },
     ],
   },
 
