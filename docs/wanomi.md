@@ -12844,3 +12844,56 @@ GEN no tiene `coolant_temp` → su accumulator de aceite queda pendiente de defi
 5. Quitar el log de la URI de Mongo con contraseña (`app/api/index.js:93`).
 6. Backlog H7: hallazgos graves de QA al NOC por `sendNocEvent`.
 7. Actualizar las referencias a "Zero 3" en el corpus (DEC-REF-68 y relacionadas) con un puntero a DEC-ARCH-3.
+
+## Sesión #93 — 2026-11-24 → 2026-12-06 · Área 2 (Software) + simulador · Análisis de equipo F1–F5 y simulador v1.1
+
+> Numeración: la #92 es la sesión del 2026-10-15/16 (GRAFCET G1 → G2), registrada arriba sin número.
+
+**Rama:** `feature/analisis-equipos` (nace de `feature/grafcet-g1b`). Corpus v1.36 (DEC-REF-153).
+
+**Hecho (con su spec y sus commits en la rama):**
+- **Análisis de equipo (DEC-REF-152):** F1–F2b (modelos y documentos del fabricante, `spec_modelos_documentos_equipo.md`),
+  F2c (Documentación en Fichas: modelos y manuales; Dc1–Dc8, `spec_documentacion_fichas_f2c.md`), C4 (primer modelo real:
+  Cummins C33D5 con 8 manuales, `spec_carga_c33d5_c4.md`), F4 (cálculos y API con caché de 1 h; límites `when: 'running'`
+  en ficha y controladora, en motor y widgets) y F5 (pestañas «Gráfico» con varios equipos y «Análisis»)
+  (`spec_analisis_f4_f5.md`). Todo en producción.
+- **Simulador v1.1 (`spec_simulador_v1_1.md`):** V1 (runbook «máquina siempre encendida» + hallazgo COBERTURA), V2 (persistir
+  `run_hours` y `fuel_level`), V3 (corridas de ensayo; fallas «en ensayo» fuera del MTBF), V3b (escenario
+  `recarga_tanque`), V3c (42 corridas pasadas reconstruidas del log), V4 (ejercicio semanal martes 10:00, 10 min, CR00061).
+  **Desplegado el 2026-12-06** (pasos 0–5 verificados; el paso 6 es el martes 08/12 10:00).
+- **Recon v1.2** (`recon_simulador_v1_2.md`): simulador físicamente coherente, firmas Qy1–Qy6; la spec va después del paso 7.
+
+**Firmas de Franco 2026-12-06 → DEC-REF-153:**
+- **(a)** Diagnóstico asistido: Qx1 actualizada (C33D5 + PCC 1302, 6 síntomas: aceite baja, temperatura alta, 1438, 1992,
+  batería baja y sobrecorriente 1471/1472, nuevo; + v4: ATS, rectificador y baterías con el mismo molde). Qx2–Qx9 según
+  recomendación. **Qx3: sin IA generativa en la respuesta al técnico.** Qx10 a la versión siguiente.
+- **(b)** Spec del Hub HB-1…HB-9 + HB-P1…HB-P3 según recomendación.
+- **(c)** P3 de la auditoría de umbrales: reglas de presión de aceite con **rpm > 1350** (no > 300); eliminar el duplicado
+  de A0.
+- **Alcance de la versión:** todo lo establecido + v4, menos IA (Qh1–Qh10 y modelos A/B a la versión siguiente). La prueba
+  del Hub en sitio va al final.
+
+**Evidencia de la auditoría de solo lectura (2026-12-06):**
+- `edge-engine/index.js:120` escribe la URI de Mongo **con la contraseña** en cada arranque del edge (39 líneas en el log de
+  `wanomi-edge`, 45 en `wanomi-edge-p2`, 143 en `logs/edge-CR00061.log`). La API ya no (`app/api/index.js:97`, `697790a`).
+- Sin rotación de logs en el compose de producción (H4 / BACKLOG-OPS-6 / OPS-8). TENANT-7 (fuga de autorización en
+  notificaciones) sigue abierta. `sendNocEvent` publica sin persistencia ni reintento y nadie recibe
+  `wanomi/noc/+/event` en el repo (BACKLOG-NOTIF-1, EDGE-5).
+- D1: 14 referencias colgadas en `sites.devices` (5 en cr0002). 43 menciones a «Zero 3» en 9 archivos pese a DEC-ARCH-3
+  (Orange Pi 4 Pro), incluida la spec de la PCB del Hub (`docs/pcb/H1.md`).
+- Filas del corpus desactualizadas respecto del código: BACKLOG-UI-4 (el enlace a `/history` ya existe) y BACKLOG-SIM-5
+  (el backend ya toma el catálogo del simulador). DEC-PROC-8 tiene dos filas con el mismo ID (`WanomiRefactor.md:317` y la
+  de cierre de sesión).
+
+### Carry-over
+1. **Martes 2026-12-08 10:00 (ARG):** paso 6 del despliegue v1.1 (verificar el ejercicio semanal) y paso 7 (resultado en
+   la spec y respaldo de la rama).
+2. **Copiar al repo los documentos firmados** que viven en el proyecto de Claude: propuesta de diagnóstico asistido, spec
+   del Hub (HB-*) y auditoría de umbrales.
+3. **Decidir cómo convive rpm > 1350 (P3) con el `when: 'running'` de F4q3** (marcha = rpm > 300 en la ficha) antes de
+   tocar A0/A1.
+4. Spec de v1.2 (simulador físicamente coherente), después del paso 7.
+5. Quitar la contraseña del log del edge (`edge-engine/index.js:120`), mismo arreglo que `697790a`.
+
+**Push:** no hecho (sin orden de Franco). El último respaldo de la rama es `c202606` (2026-12-06).
+
