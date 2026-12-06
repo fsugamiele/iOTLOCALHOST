@@ -191,13 +191,58 @@ cierra, y una falla adentro sale «en ensayo». En producción, solo lectura: qu
 | Archivo | Cambio |
 |---|---|
 | `tools/device_simulator/run.js` | El programador pasa de `setInterval` a **día y hora de reloj** (`WEEKLY_EXERCISE_DAY`, `WEEKLY_EXERCISE_TIME`, zona `America/Argentina/Buenos_Aires`), revisado cada minuto. Sin recuperación de ejercicios perdidos (Qw2). Se mantiene `WEEKLY_EXERCISE_ENABLED`. |
-| `tools/device_simulator/lib/api.js` | Consulta si ya hubo ejercicio esa semana (a través de la lista de equipos, con el dato de V3), para no repetirlo tras un reinicio el mismo día. |
+| ~~`tools/device_simulator/lib/api.js`~~ | **Sale del bloque (Qz6):** no se consulta la base. |
 | `tools/device_simulator/lib/sensor-engine.js` | `weekly_exercise` pasa de 5 a **10 min** (Qw1): `duration_ms` 600000, parada a los 590 s. La descripción del escenario se actualiza. |
 | `docker_compose_production.yml` | `WEEKLY_EXERCISE_ENABLED: "true"`, `WEEKLY_EXERCISE_DAY: "2"` (martes), `WEEKLY_EXERCISE_TIME: "10:00"`. |
 
 **Prueba:** el cálculo del próximo ejercicio con relojes simulados (pruebas unitarias). En P2, con el simulador
 temporal y el horario puesto a «dentro de 2 min», un ejercicio de 10 min: el ATS arranca con la red presente
 (DEC-REF-77-A), la Cummins sigue el estado compartido y vuelve a parar.
+
+**Firmas de Franco al diff de V4 (2026-12-06):**
+- **Qz6:** sin consulta a la base. Dispara en el **minuto exacto**, un proceso no repite el mismo día y no se recupera
+  (Qw2). Por eso V4 **no toca `api.js` ni `node`**. El único caso de doble ejercicio es un reinicio del simulador
+  dentro de ese mismo minuto: improbable e inofensivo.
+- **Qz7:** solo los ATS de los sitios de **`WEEKLY_EXERCISE_SITES`** (configuración), con CR00061 en el compose. Hoy
+  el otro ATS simulado es TEST2 (cr0002, P6), que no tiene grupo.
+
+**Resultado de V4 (2026-12-06, commit `bd9bac6`), sin desplegar:**
+- **Archivos:** `lib/ejercicio.js` (nuevo, puro), `run.js` (programador por reloj), `sensor-engine.js`
+  (`weekly_exercise` de 10 min), compose (`WEEKLY_EXERCISE_*`), `test/ejercicio.test.js`.
+  `WEEKLY_EXERCISE_INTERVAL_MIN` deja de existir.
+- **Pruebas unitarias:** 8 de 8.
+  - Martes 10:00 toca, a cualquier segundo del minuto.
+  - 10:01, 09:59 y el lunes no tocan.
+  - No repite el mismo día; el martes siguiente vuelve a tocar.
+  - Un reinicio de 10:05 a 10:59 no recupera (Qw2).
+  - La zona horaria se respeta en el cambio de día UTC, y medianoche se lee 00:00.
+  - Lista de sitios: una vacía = ninguno.
+  - `weekly_exercise` dura 10 min y para a los 590 s.
+  - V2 sigue 8 de 8.
+- **P2, con un simulador temporal** y un suscriptor MQTT en `wanomi-p2_default` (ficha ATS temporal; ATS `zz-prueba`
+  en CR99001 y otro sin sitio; una CUMMINS `zz-prueba` en CR99001):
+  - con el horario a 2 min, disparó **una vez** a las 10:14, **solo en el ATS de CR99001**; el de fuera de la lista
+    no cambió nunca de estado (Qz7);
+  - el ATS pasó a STARTING y RUNNING (220 V, 50 Hz) **con la red presente** (217 V, DEC-REF-77-A); la CUMMINS del
+    sitio siguió la marcha (rpm 1500 y aceite 250 kPa en 30 s);
+  - **paró a los 10 min** (ATS en STOPPED a las 13:24:21 UTC, rpm 0 a las 13:24:33);
+  - **0 corridas registradas** (Qw5).
+- **Limpieza de P2:** equipos, templates y la ficha ATS temporal por la API, y la referencia del sitio directo en la
+  base. Verificado: 0 restos. Los dos contenedores temporales se eliminaron.
+- **Producción:** el código está en el disco que monta el simulador, pero **sin `WEEKLY_EXERCISE_ENABLED`**, así que
+  el programador queda inactivo hasta el despliegue. Si el simulador se reiniciara antes, lo único distinto sería
+  que un `weekly_exercise` lanzado a mano dura 10 min.
+
+**Riesgo H1 materializado (verificado 2026-12-06):** el 2026-12-03 a las 13:15 UTC se reiniciaron todos los
+contenedores (corte o reinicio de la máquina). Desde entonces, `node` de producción corre con el código de V2 y V3
+del disco:
+- las rutas registran corridas (0 hasta ahora, porque nadie lanzó ensayos);
+- la lista de equipos admite `persist` (nadie lo usa todavía);
+- el análisis usa `ALG_VERSION` 2.
+
+El simulador, sin las variables del compose, se comporta como antes: no persiste nada y el ejercicio está inactivo.
+Nada se rompió, pero el despliegue de V2 y V3 quedó «medio hecho»: hay que cerrar V3c y V1 y hacer el despliegue
+conjunto cuanto antes.
 
 ## 3 · Qué cambia en producción
 | Bloque | Datos históricos | Reglas | Análisis |
