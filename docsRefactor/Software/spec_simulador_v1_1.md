@@ -324,6 +324,33 @@ valor. Se corrige en V1 (`time < hasta`).
 | V3 | Nada. Los ensayos se registran desde el despliegue. | Nada: las alarmas de ensayo siguen saliendo (son la prueba). | MTBF y Pareto separan «en ensayo». Con el simulador sin fallas espontáneas, el MTBF va a decir «datos insuficientes», que es lo honesto. |
 | V4 | Nada. | Un arranque por semana: las reglas de aceite, refrigerante y rpm «solo en marcha» y las de ejercicio (catálogo D1/D2, A1/A2) se evalúan regularmente. | Arranques regulares: aparecen bandas y deriva de forma estable. |
 
+## 3b · Despliegue conjunto de V1–V4 (2026-12-06, pasos 0–5)
+**Qz13 (Franco):** el horómetro de CR00061-CUMMINS arranca desde **2969,1 h** (relevamiento de campo #15). Los valores
+más altos de la base (máx. 3048,8 h el 03/10) son de ensayos (`service_due` lo lleva a 2999,5 h).
+
+| Paso | Qué | Resultado |
+|---|---|---|
+| 0 · Referencia (lectura) | HEAD `3cd1f0a`, sin cambios. Contenedores arrancados el 03/12 13:15 UTC (el corte). 71 huellas, 0 descartadas. `analysis_check` coincide. 42 corridas. Tests de qa OK. 15 equipos publicando. Horómetro 2969,10; tanques CUMMINS 75,54 · GEN CR00061 75,64 · CR00015 73,19 · CR00073 74,29 · CR00203 73,62. | OK |
+| 1 · Build de Nuxt | 14:12:47 → 14:15:56 UTC. | OK |
+| 2 · `node` y `node-p2`, seguidos | Reinicio a las 14:16 UTC. Textos nuevos en el build («En ensayo (», «Cobertura baja», «fuera de ensayo»). `/fichas`, `/devices`, `/history` y `/admin/calidad` en 200 en los dos, 11 de 11 archivos sin error. `analysis_check` coincide (`ALG_VERSION` 3). | OK |
+| 3 · `wanomi-qa` | Reinicio a las 14:18:44 UTC. La primera Capa B nueva (14:26:22): «Capa B OK · findings=0»; COBERTURA 0 (todos los sitios al 100 %). Tests de qa OK (incluido `coverage.test`). | OK |
+| 4 · Recrear `wanomi-sim` | `docker compose -f docker_compose_production.yml up -d --no-deps wanomi-sim` a las 14:26:38 UTC; solo se recreó el simulador. Variables en el contenedor: `SIM_PERSIST_VARS`, `WEEKLY_EXERCISE_ENABLED/DAY/TIME/SITES`. En su log: «Variables persistidas: run_hours, fuel_level», «sigue desde el último valor guardado» en los 5 equipos con esas variables (CUMMINS run_hours=2969.1), 15 equipos en línea y «Ejercicio semanal ACTIVO — día 2 a las 10:00 · 10 min · sitios: CR00061». | OK |
+| 5 · Continuidad (14:37 UTC) | **Un solo** pedido con `?persist=` (el del arranque) y 14 pasadas sin `persist`. Horómetro **2969,10 → 2969,10**. Tanques sin salto: CUMMINS 75,41 → 75,40 · GEN CR00061 75,49 → 75,49 · CR00015 73,15 → 73,15 · CR00073 74,35 → 74,34 · CR00203 73,65 → 73,64. **15 de 15 equipos publicando.** **71 huellas iguales**, 0 descartadas. Edge sin «descartada» ni errores. | OK |
+
+**Paso 6 · martes 2026-12-08, 10:00 (ARG) = 13:00 UTC — qué se verifica:**
+1. En el log de `wanomi-sim`: «[CR00061/ATS] weekly_exercise (programado 2026-12-08 10:00)» **una sola vez**, y ningún
+   ejercicio en TEST2 (cr0002).
+2. CR00061-ATS: `gen_status` STARTING → RUNNING (~10:00:05) con **la red presente** (DEC-REF-77-A: `mains_voltage` sin
+   corte) y STOPPED a las ~10:09:50.
+3. CR00061-CUMMINS: rpm a 1500 y presión de aceite en rango durante ~10 min, y de vuelta a 0. El **horómetro sube
+   ~0,17 h** (desde 2969,1) y **no vuelve atrás**.
+4. **0 corridas nuevas** en `simruns` (Qw5): siguen las 42 reconstruidas.
+5. **Sin alarmas de arranque:** A0, A1, GE-04 y GE-07 sin disparos (compuerta de F4q3). Ninguna alarma de pérdida de
+   red (el ejercicio no corta la red).
+6. Análisis de CR00061-CUMMINS (30 d): +1 arranque, la banda del aceite / refrigerante / rpm suma lecturas en marcha,
+   y el MTBF sigue en «datos insuficientes».
+7. Si la máquina estuvo apagada a las 10:00, **no hay ejercicio esa semana** (Qw2): se anota y se espera al 15/12.
+
 ## 4 · Orden y commits
 | # | Bloque | Mensaje |
 |---|---|---|
