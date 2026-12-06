@@ -13,6 +13,9 @@ Backlog: **BACKLOG-OPS-1**.
 
 ## Síntoma
 
+> Si **todo** se detuvo a la vez (todos los contenedores arrancaron a la misma hora), no es este runbook: es la
+> máquina. Ver `docs/runbook_host_siempre_encendido.md` (spec_simulador_v1_1 V1).
+
 Uno o varios de:
 
 - `Sitios Online = 0` en el dashboard NOC pese a que el simulador esté vivo.

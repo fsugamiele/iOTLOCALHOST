@@ -28,6 +28,7 @@ export const CONTROLES = {
   I13: { nombre: 'La regla cambió (deriva)', criterio: 'La definición viva difiere de su versión de referencia. Si el cambio es intencional, aceptala como nueva referencia.' },
   I14: { nombre: 'Cambió lo que calcula la regla', criterio: 'Cambió la métrica o la ventana de una regla de tendencia respecto de su referencia.' },
   INGESTA: { nombre: 'Dato que dejó de llegar', criterio: 'Una medición sin lecturas hace más de 3 veces su cadencia habitual (mínimo 30 min).' },
+  COBERTURA: { nombre: 'Cobertura baja', criterio: 'Un sitio con datos menos del 80 % del tiempo en las últimas 24 h: la plataforma estuvo detenida.' },   // spec_simulador_v1_1 V1
   MUERTA: { nombre: 'Muerta (control viejo)', criterio: 'Reemplazado por «Calidad de las reglas» (motor completo). Se cierra solo.' },
   PERMANENTE: { nombre: 'Permanente (control viejo)', criterio: 'Reemplazado por «Calidad de las reglas». Se cierra solo.' },
   RUIDOSA: { nombre: 'Ruidosa (control viejo)', criterio: 'Reemplazado por «Calidad de las reglas». Se cierra solo.' },

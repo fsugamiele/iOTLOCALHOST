@@ -20,6 +20,13 @@ const { upsertFinding, closeAbsent } = require('../lib/findings');
 const QA_STALE_MULT    = Number(process.env.QA_STALE_MULT    || 3);
 const QA_STALE_MIN_MIN = Number(process.env.QA_STALE_MIN_MIN || 30);
 const QA_DH_WINDOW_H   = Number(process.env.QA_DH_WINDOW_H   || 24);
+// spec_simulador_v1_1 V1 (Qv1 · Qz11) — COBERTURA por sitio: % de la ventana con al menos una lectura de algún equipo
+// del sitio, en tramos de QA_COV_SLOT_MIN. Avisa DESPUÉS: si la máquina se apaga, este worker también se detiene; el
+// hallazgo aparece al volver y dice cuánto estuvo detenida la plataforma (el mayor hueco de la ventana).
+//   QA_COV_WINDOW_H — ventana (h) · QA_COV_MIN_PCT — % mínimo de cobertura · QA_COV_SLOT_MIN — tamaño del tramo (min).
+const QA_COV_WINDOW_H  = Number(process.env.QA_COV_WINDOW_H  || 24);
+const QA_COV_MIN_PCT   = Number(process.env.QA_COV_MIN_PCT   || 80);
+const QA_COV_SLOT_MIN  = Number(process.env.QA_COV_SLOT_MIN  || 5);
 
 // SITE_ID del worker como siteCode de respaldo cuando el device no declara `siteId`.
 const SITE_ID = process.env.SITE_ID || 'CR00061';
@@ -90,6 +97,17 @@ async function evaluarFuentes(windowH) {
   return { now, pisoMs, fuentes };
 }
 
+// V1 — puro (se prueba sin Mongo): tiempos de un sitio → { pct, mayorHuecoMs } en [desde, hasta).
+function coberturaSitio(times, desde, hasta, slotMs) {
+  const total = Math.max(1, Math.ceil((hasta - desde) / slotMs));
+  const dentro = times.filter((t) => t >= desde && t < hasta).sort((a, b) => a - b);
+  const llenos = new Set(dentro.map((t) => Math.floor((t - desde) / slotMs)));
+  const bordes = [desde, ...dentro, hasta];
+  let mayor = 0;
+  for (let i = 1; i < bordes.length; i++) mayor = Math.max(mayor, bordes[i] - bordes[i - 1]);
+  return { pct: Math.round((1000 * llenos.size) / total) / 10, mayorHuecoMs: mayor };
+}
+
 // Mapa dId -> siteId (siteCode) desde `devices`, con fallback a SITE_ID del worker.
 async function mapaSiteCode() {
   const db = mongoose.connection.db;
@@ -132,7 +150,31 @@ async function run() {
     findingsWritten += 1;
   }
 
-  await closeAbsent(['INGESTA'], inicioRun);
+  // V1 — cobertura por sitio. Un sitio sin NINGUNA lectura en la ventana no aparece en la agregación: ese caso ya lo
+  // cubre INGESTA (fuente callada).
+  const ahora = Date.now(), desdeCov = ahora - QA_COV_WINDOW_H * 3600000;
+  const rowsCov = await mongoose.connection.db.collection('data').aggregate(buildPipeline(desdeCov), { allowDiskUse: true }).toArray();
+  const porSitio = new Map();
+  for (const r of rowsCov) {
+    const s = site.get(r.dId) || SITE_ID;
+    if (!porSitio.has(s)) porSitio.set(s, []);
+    for (const t of r.times) porSitio.get(s).push(t);
+  }
+  for (const [siteCode, times] of porSitio) {
+    const c = coberturaSitio(times, desdeCov, ahora, QA_COV_SLOT_MIN * 60000);
+    if (c.pct >= QA_COV_MIN_PCT) continue;
+    const huecoH = Math.round(c.mayorHuecoMs / 360000) / 10;
+    await upsertFinding({
+      type: 'COBERTURA', severity: 'soft', layer: 'B', ruleId: null, dId: null,
+      variable: `sitio:${siteCode}`,   // clave de idempotencia: un hallazgo por sitio
+      siteCode,
+      evidence: { pct: c.pct, mayorHuecoH: huecoH, ventanaH: QA_COV_WINDOW_H, minimoPct: QA_COV_MIN_PCT },
+      suggestedAction: `En las últimas ${QA_COV_WINDOW_H} h hubo datos el ${c.pct} % del tiempo; la plataforma estuvo detenida hasta ${huecoH} h seguidas. Revisar que la máquina no se suspenda ni se apague (runbook «máquina siempre encendida»).`,
+    });
+    findingsWritten += 1;
+  }
+
+  await closeAbsent(['INGESTA', 'COBERTURA'], inicioRun);
   return {
     check: 'data-health',
     rulesCovered: [],                   // este check no cubre reglas, cubre fuentes de ingesta
@@ -152,4 +194,4 @@ async function computeSilent(opts) {
   return silent;
 }
 
-module.exports = { layer: 'B', name: 'data-health', run, computeSilent };
+module.exports = { layer: 'B', name: 'data-health', run, computeSilent, coberturaSitio };

@@ -149,6 +149,7 @@ export default {
         I14: 'Cambió lo que calcula la regla',
         I15: 'El motor y la consola no coinciden',
         INGESTA: 'Un dato dejó de llegar',
+        COBERTURA: 'La plataforma estuvo detenida',   // spec_simulador_v1_1 V1
       };
       const t = this.finding && this.finding.type;
       return map[t] || 'Hallazgo del supervisor de calidad';
@@ -161,6 +162,7 @@ export default {
         I14: 'Cambio de cálculo', I15: 'Motor ≠ consola',
         MUERTA: 'Nunca dispara', PERMANENTE: 'Encendida casi siempre', RUIDOSA: 'Ruidosa',
         INGESTA: 'Dato que no llega',
+        COBERTURA: 'Cobertura baja',
       };
       const t = this.finding && this.finding.type;
       return map[t] || t || '—';
@@ -182,6 +184,7 @@ export default {
         PERMANENTE: 'Suena casi todo el tiempo: no distingue un problema real de la operación normal.',
         RUIDOSA: 'Dispara muchas veces por día y satura al operador.',
         INGESTA: 'Dejó de llegar un dato: quedamos ciegos sobre esa medición.',
+        COBERTURA: 'Faltan datos de un tramo largo: las reglas no evaluaron y el análisis sale sobre menos tiempo.',
       };
       const t = this.finding && this.finding.type;
       return map[t] || 'Puede afectar la confianza en las alarmas.';
@@ -203,6 +206,7 @@ export default {
         PERMANENTE: 'Ajustar el umbral para que avise solo ante un problema real, no en operación normal.',
         RUIDOSA: 'Subir el umbral o agregar una banda de tolerancia.',
         INGESTA: 'Revisar la conexión del equipo o si dejó de publicar esa medición.',
+        COBERTURA: 'Revisar que la máquina no se suspenda ni se apague (runbook «máquina siempre encendida»).',
       };
       const t = this.finding && this.finding.type;
       return map[t] || 'Revisar la regla en el editor.';
