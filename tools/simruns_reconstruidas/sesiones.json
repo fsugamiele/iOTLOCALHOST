@@ -1,0 +1,632 @@
+[
+ {
+  "dId": "(no identificado)",
+  "siteId": "CR00061",
+  "kind": "scenario",
+  "name": "service_due · mains_failure_ats_transfer",
+  "by": null,
+  "byName": "reconstruido del log",
+  "start": {
+   "$date": "2026-10-16T00:52:10.247Z"
+  },
+  "end": {
+   "$date": "2026-10-16T01:19:44.302Z"
+  },
+  "scriptRunId": null
+ },
+ {
+  "dId": "Yf86psyC",
+  "siteId": "CR00061",
+  "kind": "set",
+  "name": "15 set · 1 silencio",
+  "by": null,
+  "byName": "reconstruido del log",
+  "start": {
+   "$date": "2026-10-16T03:24:39.401Z"
+  },
+  "end": {
+   "$date": "2026-10-16T05:03:32.043Z"
+  },
+  "scriptRunId": null
+ },
+ {
+  "dId": "Z5tKK1rN",
+  "siteId": "CR00061",
+  "kind": "set",
+  "name": "16 set · 1 silencio",
+  "by": null,
+  "byName": "reconstruido del log",
+  "start": {
+   "$date": "2026-10-16T13:03:05.981Z"
+  },
+  "end": {
+   "$date": "2026-10-16T13:29:30.337Z"
+  },
+  "scriptRunId": null
+ },
+ {
+  "dId": "Yf86psyC",
+  "siteId": "CR00061",
+  "kind": "set",
+  "name": "55 set · 1 silencio",
+  "by": null,
+  "byName": "reconstruido del log",
+  "start": {
+   "$date": "2026-10-16T13:59:20.372Z"
+  },
+  "end": {
+   "$date": "2026-10-16T15:10:39.945Z"
+  },
+  "scriptRunId": null
+ },
+ {
+  "dId": "(no identificado)",
+  "siteId": "CR00061",
+  "kind": "scenario",
+  "name": "fuel_siphon ×9 · genset_no_start ×2 · battery_degraded · sifoneo_en_marcha ×2 · sifoneo_fin ×4 · mains_restore · 22 set",
+  "by": null,
+  "byName": "reconstruido del log",
+  "start": {
+   "$date": "2026-10-16T15:51:00.566Z"
+  },
+  "end": {
+   "$date": "2026-10-16T16:40:01.093Z"
+  },
+  "scriptRunId": null
+ },
+ {
+  "dId": "Yf86psyC",
+  "siteId": "CR00061",
+  "kind": "set",
+  "name": "9 set",
+  "by": null,
+  "byName": "reconstruido del log",
+  "start": {
+   "$date": "2026-10-16T17:26:21.391Z"
+  },
+  "end": {
+   "$date": "2026-10-16T17:45:32.307Z"
+  },
+  "scriptRunId": null
+ },
+ {
+  "dId": "(no identificado)",
+  "siteId": "CR00061",
+  "kind": "set",
+  "name": "200 set · 1 silencio",
+  "by": null,
+  "byName": "reconstruido del log",
+  "start": {
+   "$date": "2026-10-16T18:25:15.915Z"
+  },
+  "end": {
+   "$date": "2026-10-16T19:27:57.229Z"
+  },
+  "scriptRunId": null
+ },
+ {
+  "dId": "(no identificado)",
+  "siteId": "CR00061",
+  "kind": "set",
+  "name": "218 set · 1 silencio",
+  "by": null,
+  "byName": "reconstruido del log",
+  "start": {
+   "$date": "2026-10-16T21:51:30.869Z"
+  },
+  "end": {
+   "$date": "2026-10-16T23:24:04.204Z"
+  },
+  "scriptRunId": null
+ },
+ {
+  "dId": "(no identificado)",
+  "siteId": "CR00061",
+  "kind": "set",
+  "name": "47 set · 1 silencio",
+  "by": null,
+  "byName": "reconstruido del log",
+  "start": {
+   "$date": "2026-10-17T02:09:20.087Z"
+  },
+  "end": {
+   "$date": "2026-10-17T02:33:08.628Z"
+  },
+  "scriptRunId": null
+ },
+ {
+  "dId": "(no identificado)",
+  "siteId": "CR00061",
+  "kind": "set",
+  "name": "51 set · 2 silencio",
+  "by": null,
+  "byName": "reconstruido del log",
+  "start": {
+   "$date": "2026-10-17T14:13:55.909Z"
+  },
+  "end": {
+   "$date": "2026-10-17T14:41:30.408Z"
+  },
+  "scriptRunId": null
+ },
+ {
+  "dId": "(no identificado)",
+  "siteId": "CR00061",
+  "kind": "scenario",
+  "name": "fuel_siphon ×4 · 104 set · 1 silencio",
+  "by": null,
+  "byName": "reconstruido del log",
+  "start": {
+   "$date": "2026-10-17T16:32:36.663Z"
+  },
+  "end": {
+   "$date": "2026-10-17T17:20:10.032Z"
+  },
+  "scriptRunId": null
+ },
+ {
+  "dId": "(no identificado)",
+  "siteId": "CR00061",
+  "kind": "set",
+  "name": "76 set · 2 silencio",
+  "by": null,
+  "byName": "reconstruido del log",
+  "start": {
+   "$date": "2026-10-17T18:53:23.289Z"
+  },
+  "end": {
+   "$date": "2026-10-17T19:30:19.822Z"
+  },
+  "scriptRunId": null
+ },
+ {
+  "dId": "Z5tKK1rN",
+  "siteId": "CR00061",
+  "kind": "scenario",
+  "name": "fuel_siphon",
+  "by": null,
+  "byName": "reconstruido del log",
+  "start": {
+   "$date": "2026-10-17T20:30:29.206Z"
+  },
+  "end": {
+   "$date": "2026-10-17T20:45:44.206Z"
+  },
+  "scriptRunId": null
+ },
+ {
+  "dId": "(no identificado)",
+  "siteId": "CR00061",
+  "kind": "scenario",
+  "name": "mains_failure_ats_transfer ×3 · sifoneo_en_marcha ×5 · mains_restore · fuel_siphon ×2 · consumo_normal · sifoneo_fin · eltek_dc_descarga ×4 · eltek_load_high · eltek_dc_recupera ×2 · mains_failure_gen_no_start · cummins_oil_failure ×3 · 42 set",
+  "by": null,
+  "byName": "reconstruido del log",
+  "start": {
+   "$date": "2026-10-17T20:56:39.680Z"
+  },
+  "end": {
+   "$date": "2026-10-19T04:10:01.107Z"
+  },
+  "scriptRunId": null
+ },
+ {
+  "dId": "(no identificado)",
+  "siteId": "CR00061",
+  "kind": "scenario",
+  "name": "eltek_load_restore",
+  "by": null,
+  "byName": "reconstruido del log",
+  "start": {
+   "$date": "2026-10-19T12:11:39.355Z"
+  },
+  "end": {
+   "$date": "2026-10-19T12:27:09.355Z"
+  },
+  "scriptRunId": null
+ },
+ {
+  "dId": "Z5tKK1rN",
+  "siteId": "CR00061",
+  "kind": "scenario",
+  "name": "consumo_normal",
+  "by": null,
+  "byName": "reconstruido del log",
+  "start": {
+   "$date": "2026-10-19T18:34:25.180Z"
+  },
+  "end": {
+   "$date": "2026-10-19T18:49:28.180Z"
+  },
+  "scriptRunId": null
+ },
+ {
+  "dId": "(no identificado)",
+  "siteId": "CR00061",
+  "kind": "set",
+  "name": "10 set",
+  "by": null,
+  "byName": "reconstruido del log",
+  "start": {
+   "$date": "2026-10-19T20:12:00.855Z"
+  },
+  "end": {
+   "$date": "2026-10-20T03:07:57.112Z"
+  },
+  "scriptRunId": null
+ },
+ {
+  "dId": "(no identificado)",
+  "siteId": "CR00061",
+  "kind": "scenario",
+  "name": "consumo_ineficiente ×2 · mains_failure_ats_transfer ×2 · mains_restore · fuel_siphon · sifoneo_fin · mains_failure_gen_no_start · genset_no_start · 3 set",
+  "by": null,
+  "byName": "reconstruido del log",
+  "start": {
+   "$date": "2026-10-20T03:08:34.838Z"
+  },
+  "end": {
+   "$date": "2026-10-21T03:19:29.745Z"
+  },
+  "scriptRunId": null
+ },
+ {
+  "dId": "Yf86psyC",
+  "siteId": "CR00061",
+  "kind": "scenario",
+  "name": "mains_restore",
+  "by": null,
+  "byName": "reconstruido del log",
+  "start": {
+   "$date": "2026-10-21T03:50:19.002Z"
+  },
+  "end": {
+   "$date": "2026-10-21T04:05:29.002Z"
+  },
+  "scriptRunId": null
+ },
+ {
+  "dId": "59XYsglM",
+  "siteId": "CR00061",
+  "kind": "scenario",
+  "name": "weekly_exercise",
+  "by": null,
+  "byName": "reconstruido del log",
+  "start": {
+   "$date": "2026-10-21T11:57:33.850Z"
+  },
+  "end": {
+   "$date": "2026-10-21T12:22:33.850Z"
+  },
+  "scriptRunId": null
+ },
+ {
+  "dId": "(no identificado)",
+  "siteId": "CR00061",
+  "kind": "scenario",
+  "name": "eltek_dc_descarga",
+  "by": null,
+  "byName": "reconstruido del log",
+  "start": {
+   "$date": "2026-10-21T12:27:02.770Z"
+  },
+  "end": {
+   "$date": "2026-10-21T12:45:02.770Z"
+  },
+  "scriptRunId": null
+ },
+ {
+  "dId": "(no identificado)",
+  "siteId": "CR00061",
+  "kind": "scenario",
+  "name": "eltek_dc_recupera",
+  "by": null,
+  "byName": "reconstruido del log",
+  "start": {
+   "$date": "2026-10-21T12:59:12.720Z"
+  },
+  "end": {
+   "$date": "2026-10-21T13:15:12.720Z"
+  },
+  "scriptRunId": null
+ },
+ {
+  "dId": "(no identificado)",
+  "siteId": "CR00061",
+  "kind": "scenario",
+  "name": "rect_divergencia",
+  "by": null,
+  "byName": "reconstruido del log",
+  "start": {
+   "$date": "2026-10-21T15:57:39.731Z"
+  },
+  "end": {
+   "$date": "2026-10-21T16:15:39.731Z"
+  },
+  "scriptRunId": null
+ },
+ {
+  "dId": "(no identificado)",
+  "siteId": "CR00061",
+  "kind": "scenario",
+  "name": "rect_balance",
+  "by": null,
+  "byName": "reconstruido del log",
+  "start": {
+   "$date": "2026-10-21T17:18:02.344Z"
+  },
+  "end": {
+   "$date": "2026-10-21T17:34:02.344Z"
+  },
+  "scriptRunId": null
+ },
+ {
+  "dId": "(no identificado)",
+  "siteId": "CR00061",
+  "kind": "scenario",
+  "name": "grupo_no_en_automatico ×3 · mains_failure_gen_no_start · modo_derivacion_activo · mains_restore ×2 · battery_degraded · mains_failure_ats_transfer · calefactor_bloque_caido ×2 · marcha_inestable ×2 · falla_codigo_filtro_aire · 9 set",
+  "by": null,
+  "byName": "reconstruido del log",
+  "start": {
+   "$date": "2026-10-22T00:56:43.815Z"
+  },
+  "end": {
+   "$date": "2026-10-23T06:19:01.568Z"
+  },
+  "scriptRunId": null
+ },
+ {
+  "dId": "(no identificado)",
+  "siteId": "CR00061",
+  "kind": "scenario",
+  "name": "agua_en_combustible ×2 · inyector_goteando · sense_normal · mains_failure_ats_transfer · mains_restore ×2 · mains_failure_gen_no_start · 3 set",
+  "by": null,
+  "byName": "reconstruido del log",
+  "start": {
+   "$date": "2026-10-24T19:15:33.022Z"
+  },
+  "end": {
+   "$date": "2026-10-26T05:04:06.538Z"
+  },
+  "scriptRunId": null
+ },
+ {
+  "dId": "vVdhiW97",
+  "siteId": "CR00015",
+  "kind": "scenario",
+  "name": "inyector_tapado · 4 set",
+  "by": null,
+  "byName": "reconstruido del log",
+  "start": {
+   "$date": "2026-10-27T11:45:31.196Z"
+  },
+  "end": {
+   "$date": "2026-10-28T13:02:12.202Z"
+  },
+  "scriptRunId": null
+ },
+ {
+  "dId": "(no identificado)",
+  "siteId": "CR00061",
+  "kind": "scenario",
+  "name": "falla_sobretemperatura · mains_failure_ats_transfer · 5 set",
+  "by": null,
+  "byName": "reconstruido del log",
+  "start": {
+   "$date": "2026-10-27T21:19:30.347Z"
+  },
+  "end": {
+   "$date": "2026-10-29T04:03:52.904Z"
+  },
+  "scriptRunId": null
+ },
+ {
+  "dId": "(no identificado)",
+  "siteId": "CR00061",
+  "kind": "set",
+  "name": "2 set",
+  "by": null,
+  "byName": "reconstruido del log",
+  "start": {
+   "$date": "2026-11-07T13:59:37.288Z"
+  },
+  "end": {
+   "$date": "2026-11-08T14:14:55.277Z"
+  },
+  "scriptRunId": null
+ },
+ {
+  "dId": "(no identificado)",
+  "siteId": "CR00061",
+  "kind": "set",
+  "name": "2 set",
+  "by": null,
+  "byName": "reconstruido del log",
+  "start": {
+   "$date": "2026-11-09T17:19:12.183Z"
+  },
+  "end": {
+   "$date": "2026-11-10T17:34:21.320Z"
+  },
+  "scriptRunId": null
+ },
+ {
+  "dId": "59XYsglM",
+  "siteId": "CR00061",
+  "kind": "scenario",
+  "name": "weekly_exercise · mains_failure_gen_no_start",
+  "by": null,
+  "byName": "reconstruido del log",
+  "start": {
+   "$date": "2026-11-14T14:31:56.428Z"
+  },
+  "end": {
+   "$date": "2026-11-14T14:56:57.701Z"
+  },
+  "scriptRunId": null
+ },
+ {
+  "dId": "59XYsglM",
+  "siteId": "CR00061",
+  "kind": "scenario",
+  "name": "mains_restore · mains_failure_ats_transfer",
+  "by": null,
+  "byName": "reconstruido del log",
+  "start": {
+   "$date": "2026-11-14T15:24:54.801Z"
+  },
+  "end": {
+   "$date": "2026-11-14T15:49:59.045Z"
+  },
+  "scriptRunId": null
+ },
+ {
+  "dId": "Z5tKK1rN",
+  "siteId": "CR00061",
+  "kind": "scenario",
+  "name": "falla_sobrevelocidad",
+  "by": null,
+  "byName": "reconstruido del log",
+  "start": {
+   "$date": "2026-11-14T15:53:30.336Z"
+  },
+  "end": {
+   "$date": "2026-11-14T16:09:30.336Z"
+  },
+  "scriptRunId": null
+ },
+ {
+  "dId": "Z5tKK1rN",
+  "siteId": "CR00061",
+  "kind": "scenario",
+  "name": "falla_codigo_filtro_aire",
+  "by": null,
+  "byName": "reconstruido del log",
+  "start": {
+   "$date": "2026-11-14T16:14:16.712Z"
+  },
+  "end": {
+   "$date": "2026-11-14T16:30:46.712Z"
+  },
+  "scriptRunId": null
+ },
+ {
+  "dId": "Z5tKK1rN",
+  "siteId": "CR00061",
+  "kind": "scenario",
+  "name": "cummins_oil_failure · cummins_oil_restore · cummins_setpoint_lost",
+  "by": null,
+  "byName": "reconstruido del log",
+  "start": {
+   "$date": "2026-11-14T16:42:37.234Z"
+  },
+  "end": {
+   "$date": "2026-11-14T17:08:45.550Z"
+  },
+  "scriptRunId": null
+ },
+ {
+  "dId": "Z5tKK1rN",
+  "siteId": "CR00061",
+  "kind": "scenario",
+  "name": "marcha_inestable",
+  "by": null,
+  "byName": "reconstruido del log",
+  "start": {
+   "$date": "2026-11-14T17:09:37.983Z"
+  },
+  "end": {
+   "$date": "2026-11-14T17:24:40.983Z"
+  },
+  "scriptRunId": null
+ },
+ {
+  "dId": "(no identificado)",
+  "siteId": "CR00061",
+  "kind": "scenario",
+  "name": "sense_normal · consumo_ineficiente · sifoneo_en_marcha ×2 · filtro_aire_obstruido · 1 set",
+  "by": null,
+  "byName": "reconstruido del log",
+  "start": {
+   "$date": "2026-11-14T17:59:44.629Z"
+  },
+  "end": {
+   "$date": "2026-11-14T18:47:11.352Z"
+  },
+  "scriptRunId": null
+ },
+ {
+  "dId": "(no identificado)",
+  "siteId": "CR00061",
+  "kind": "scenario",
+  "name": "mains_restore ×2 · rect_divergencia · intrusion · rect_balance · mains_failure_gen_no_start · mains_failure_ats_transfer · consumo_ineficiente · consumo_normal · sifoneo_en_marcha · 6 set",
+  "by": null,
+  "byName": "reconstruido del log",
+  "start": {
+   "$date": "2026-11-14T20:30:41.512Z"
+  },
+  "end": {
+   "$date": "2026-11-15T21:12:50.360Z"
+  },
+  "scriptRunId": null
+ },
+ {
+  "dId": "Z5tKK1rN",
+  "siteId": "CR00061",
+  "kind": "set",
+  "name": "3 set",
+  "by": null,
+  "byName": "reconstruido del log",
+  "start": {
+   "$date": "2026-11-17T23:11:00.884Z"
+  },
+  "end": {
+   "$date": "2026-11-18T23:36:46.865Z"
+  },
+  "scriptRunId": null
+ },
+ {
+  "dId": "(no identificado)",
+  "siteId": "CR00015",
+  "kind": "scenario",
+  "name": "inyector_tapado · generador_marcha · 1 set",
+  "by": null,
+  "byName": "reconstruido del log",
+  "start": {
+   "$date": "2026-11-18T00:14:24.719Z"
+  },
+  "end": {
+   "$date": "2026-11-19T00:29:24.719Z"
+  },
+  "scriptRunId": null
+ },
+ {
+  "dId": "(no identificado)",
+  "siteId": "CR00061",
+  "kind": "scenario",
+  "name": "generador_marcha · filtro_aire_obstruido ×2 · 2 set",
+  "by": null,
+  "byName": "reconstruido del log",
+  "start": {
+   "$date": "2026-11-18T23:52:12.758Z"
+  },
+  "end": {
+   "$date": "2026-11-20T00:10:17.817Z"
+  },
+  "scriptRunId": null
+ },
+ {
+  "dId": "(no identificado)",
+  "siteId": "CR00061",
+  "kind": "scenario",
+  "name": "falla_sobretemperatura · 2 set",
+  "by": null,
+  "byName": "reconstruido del log",
+  "start": {
+   "$date": "2026-11-29T21:14:05.981Z"
+  },
+  "end": {
+   "$date": "2026-11-30T21:29:14.670Z"
+  },
+  "scriptRunId": null
+ }
+]
