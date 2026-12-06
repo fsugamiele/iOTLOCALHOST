@@ -10,7 +10,7 @@ const PERIODOS = { '24h': DIA, '7d': 7 * DIA, '30d': 30 * DIA };   // Qf8
 const BANDA_MS = 30 * DIA;                                            // Qf2: la banda, siempre sobre 30 días
 const DERIVA_MS = 7 * DIA;
 // Sube cuando cambia el cálculo: invalida la caché aunque no cambie nada del equipo.
-const ALG_VERSION = 2;   // spec_simulador_v1_1 V3: fallas en ensayo (invalida la caché vieja)
+const ALG_VERSION = 3;   // spec_simulador_v1_1 V1b: la lectura se corta en `hasta` (una lectura en vuelo podía mover un valor)
 // Qi1 (firmada) — sin configuración propia hoy: default por nombre; la ficha puede cambiarlos con
 // `analysis.faultVariable` / `analysis.hoursVariable`. Hallazgo DEC-PROC-3 (spec F4/F5 §9; alarms.js:1257 ya usa 'fault_code').
 const FAULT_VAR = 'fault_code', HOURS_VAR = 'run_hours';
@@ -72,8 +72,12 @@ function huella(ctx, period) {
   return crypto.createHash('sha1').update(JSON.stringify(base)).digest('hex');
 }
 
-async function leer(db, dId, variable, desde) {
-  const r = await db.collection('data').find({ dId, variable, time: { $gte: desde } }, { projection: { _id: 0, time: 1, value: 1 } }).sort({ time: 1 }).toArray();
+// spec_simulador_v1_1 V1b — consulta de lectura en [desde, hasta). Sin tope superior se colaban lecturas llegadas después
+// de `ahora` y dos cálculos seguidos podían diferir.
+function consultaLectura(dId, variable, desde, hasta) { return { dId, variable, time: { $gte: desde, $lt: hasta } }; }
+
+async function leer(db, dId, variable, desde, hasta) {
+  const r = await db.collection('data').find(consultaLectura(dId, variable, desde, hasta), { projection: { _id: 0, time: 1, value: 1 } }).sort({ time: 1 }).toArray();
   return r.map((x) => ({ t: x.time, v: x.value }));
 }
 
@@ -92,7 +96,7 @@ async function calcular(db, ctx, period, ahora) {
   // Variables analizadas = las que tienen al menos un límite en la ficha, el perfil o el equipo (DEC-PROC-3: sin lista fija).
   const conLimite = sheetVars.map((v) => v.name).filter((n) => limitesDe(n, sheetVars.find((v) => v.name === n), profile, device).length);
   const nombres = [...new Set([...conLimite, runVar, faultVar, hoursVar, fuelVar].filter(Boolean))];
-  const series = new Map(await Promise.all(nombres.map(async (n) => [n, await leer(db, device.dId, n, desdeBanda)])));
+  const series = new Map(await Promise.all(nombres.map(async (n) => [n, await leer(db, device.dId, n, desdeBanda, hasta)])));
   const enPeriodo = (n) => (series.get(n) || []).filter((x) => x.t >= desde);
 
   // Marcha (Qf3): intervalos sobre 30 días (la banda los necesita) y arranques del período.
@@ -146,4 +150,4 @@ async function calcular(db, ctx, period, ahora) {
   };
 }
 
-module.exports = { PERIODOS, ALG_VERSION, contexto, huella, calcular, limitesDe, filtroCorridas };
+module.exports = { PERIODOS, ALG_VERSION, contexto, huella, calcular, limitesDe, filtroCorridas, consultaLectura };

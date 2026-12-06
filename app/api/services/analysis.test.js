@@ -206,4 +206,9 @@ t('filtro de corridas (V3, ajuste 1): $and de dos $or, sin dos $or en el mismo o
   assert.deepStrictEqual(AD.filtroCorridas('dIdA', null, 1000, 2000).$and[0], { $or: [{ dId: 'dIdA' }] });   // sin sitio: solo el equipo
 });
 
+t('lectura (V1b): [desde, hasta), con tope superior', () => {
+  const AD = require('./analysisData.js');
+  assert.deepStrictEqual(AD.consultaLectura('d', 'v', 1000, 2000), { dId: 'd', variable: 'v', time: { $gte: 1000, $lt: 2000 } });
+});
+
 console.log(`\n${ok} pruebas OK`);
