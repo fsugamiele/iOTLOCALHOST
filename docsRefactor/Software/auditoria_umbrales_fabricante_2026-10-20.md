@@ -3,6 +3,7 @@
 **Pedido (Franco):** "revisemos también la configuración de las diferentes reglas para confirmar que los parámetros en umbrales de falla sean correctos con respecto a las especificaciones que brindan los documentos de fabricante".
 **Alcance de esta primera pasada:** los límites de ficha (`tools/seed_fichas/fichas.js`), que alimentan a la mayoría de las reglas por `limitRef`, y las 32 reglas sembradas. Las 71 reglas de la base (las creadas por UI, presets y banco) se cierran con el volcado `tools/volcar_umbrales.js` (§4).
 **Candado:** no se cambia ningún umbral sin firma. Las decisiones ya tomadas (combustible 15 %, refrigerante aviso 100 °C) se citan y no se reabren.
+**Actualización 2026-12-06:** P3 resuelta con **Qr1** (§7): el 1350 va en la regla.
 
 ## 1 · Fuentes usadas
 | Equipo | Documento | Qué aporta |
@@ -36,7 +37,7 @@
 |---|---|---|
 | P1 | Tensión del alternador del GEN fija en 12 V | Hacerla relativa a `battery_nominal_v`, como la batería (13,0 / 14,8 → 26,0 / 29,6 V en 24 V). |
 | P2 | El PC2100 arranca con **24 V** | Verificar que los Cummins tengan `battery_nominal_v` = 24 en la ficha del equipo. El volcado lo muestra. |
-| P3 | Aceite con el motor en ralentí: el fabricante corta recién a 38 kPa | Las reglas A0/A1 ya exigen rpm > 300 y 60 s de espera. Si algún sitio usa ralentí de calentamiento, el crítico < 100 kPa saltaría en falso. **Recomiendo** exigir rpm > 1350 (90 % del nominal) en lugar de > 300. |
+| P3 | Aceite con el motor en ralentí: el fabricante corta recién a 38 kPa | Las reglas A0/A1 ya exigen rpm > 300 y 60 s de espera. Si algún sitio usa ralentí de calentamiento, el crítico < 100 kPa saltaría en falso. **Recomiendo** exigir rpm > 1350 (90 % del nominal) en lugar de > 300. → **Firmada 2026-12-06 como Qr1 (§7).** |
 | P4 | Red del ATS con umbral fijo | Mantener ±10 % como respaldo y sumar las reglas "C" del catálogo ComAp, que leen el setpoint del propio ATS cuando el driver Connect esté vivo. |
 | P5 | Escape por banco (Sense) | Regla nueva: \|banco A − banco B\| > 40 °C con el motor en marcha (inyector). **Valor a decidir**; la anomalía del simulador da 45–50 °C. |
 | P6 | ELTEK baja tensión provisoria | Conseguir 350020.073 (o leer los setpoints del Smartpack del sitio por Modbus). Mientras tanto, −52 V queda como aviso de "en descarga" (≈ 2,17 V/celda). |
@@ -111,3 +112,10 @@ Quedan abiertos: P1 (alternador relativo), P2 (`battery_nominal_v` = 24 en los C
 **Reglas nuevas firmadas (Franco 2026-10-22)** — `tools/reglas_nuevas_auditoria.js`:
 - **P5** · `gen-escape-desbalance` «Desbalance de escape entre bancos» (aviso): |banco A − banco B| > 40 °C con el motor en marcha, 2 min. Simulador: `inyector_tapado` / `inyector_goteando`.
 - **P8** · `cummins-refrigerante-frio` «Refrigerante frío (grupo detenido)» (aviso): < 21 °C con rpm < 300, 1 min (aviso de refrigerante frío del PowerCommand, < 70 °F). Simulador: `calefactor_bloque_caido` / `calefactor_bloque_normal`.
+
+## 7 · P3 resuelta — Qr1, firmada por Franco 2026-12-06
+- **El 1350 va en la regla.** A0 y A1 (presión de aceite, aviso y crítico) llevan la condición **rpm > 1350 sobre el mismo equipo** (regla combinada anclada al equipo) y se quita su condición propia rpm > 300 (era la duplicada de `when: 'running'`).
+- **La ficha no cambia** (Franco: no llenar la ficha de opciones; cada regla arma su configuración con varias variables). «En marcha» (rpm > 300) de la ficha sigue para la banda habitual, las líneas de los widgets y el análisis. El supervisor reproduce la regla, así que sigue al 1350. Para el motor, la condición de la regla y el `when` del límite se combinan con Y: manda la más exigente.
+- Descartado: un segundo nivel «en régimen» en la ficha (agrega opciones a la ficha) y subir el umbral de marcha de la ficha (movería la banda habitual y la autonomía).
+- **Observación a medir en el Hub:** superaciones de aceite entre 300 y 1350 rpm que el análisis cuente sin que haya alarma.
+- Implementación: bloque C3, con spec.

@@ -11511,7 +11511,7 @@ Opción **A** (bind de archivo único) sobre B y C · compose **nuevo**, no over
 
 - **RISK-SEC-8** — `POST /api/register` anónimo sin rate-limit en producción. Severidad BAJA-MEDIA. Mitigado por diseño: el handler crea el usuario con solo `name`/`email`/`password`, el modelo tiene `grants: {default: []}` y `scope.js:52` solo devuelve `{}` con grant `superadmin` ⇒ no hay camino de `/register` a superadmin; el registrado cosecha 0-match en todo endpoint tenant-scoped. Residual: pollution/DoS de `users` y enumeración. Agravante: `console.log(error)` en el catch + log de `node` sin tope ⇒ dos vectores de crecimiento del mismo request anónimo.
 - **BACKLOG-OPS-8** — rotación de logs en producción, con número: `docker logs emqx` pesa 425 MB con `opts=map[]` tras 7 días (~60 MB/día, creciendo). `node` y `wanomi-edge` de prod igual, sin medir. Espacio libre del host NO medible (WSL2: `DockerRootDir=/var/lib/docker` no existe en este namespace). Emparentado con BACKLOG-OPS-6.
-- **DEC-PROC-8** — un tripwire de keyword sin capa de adjudicación es un generador de purgas. C1 capturó el arranque de `mongo-p2`; el `grep 'password|passwd|secret'` dio 1 sobre 3617 líneas y la sala local frenó correctamente y NO purgó. La adjudicación por VALOR (¿aparece el valor real de `.env`?) resolvió: 0 ocurrencias del password, el match era el token `digestPassword`, nombre de campo del `createUser` que Mongo emite con el digest redactado. FALSO POSITIVO. Regla firmada: un tripwire por palabra se adjudica preguntando por el VALOR, nunca por la palabra; y la purga preventiva de evidencia irreproducible queda prohibida (`initdb` no vuelve a correr sobre un volumen ya escrito).
+- **DEC-PROC-8** *(renumerada **DEC-PROC-9** el 2026-12-06, DEC-REF-154)* — un tripwire de keyword sin capa de adjudicación es un generador de purgas. C1 capturó el arranque de `mongo-p2`; el `grep 'password|passwd|secret'` dio 1 sobre 3617 líneas y la sala local frenó correctamente y NO purgó. La adjudicación por VALOR (¿aparece el valor real de `.env`?) resolvió: 0 ocurrencias del password, el match era el token `digestPassword`, nombre de campo del `createUser` que Mongo emite con el digest redactado. FALSO POSITIVO. Regla firmada: un tripwire por palabra se adjudica preguntando por el VALOR, nunca por la palabra; y la purga preventiva de evidencia irreproducible queda prohibida (`initdb` no vuelve a correr sobre un volumen ya escrito).
 - **Deuda del primer grant — el asterisco del criterio binario.** F1/F2 midieron: `/register` existe y está abierto, pero crea usuarios con `grants: []` — identidad sin capacidad. NO existe endpoint que asigne grants (F1-6 vacío; `user.js` declara la autorización por DB como sub-paso 28.x, cuya LECTURA se implementó en `scope.js` y cuya ESCRITURA nunca). Camino A firmado por Franco: el usuario lo crea el producto por `/register`, el grant se inyecta una única vez por `updateOne`, y el criterio binario de DEC-REF-91 se cumple CON ASTERISCO DECLARADO. Condición de Confiabilidad: nunca crear el documento entero a mano. Opción B (bootstrap de primer arranque) DIFERIDA con nombre: es la remediación correcta y sirve a producción, al Hub de campo y al segundo operador; sus siete preguntas de especificación quedaron enumeradas en sala.
 - **Rotación 10m×3 insuficiente para `mongo-p2`** — medido: 785.703 bytes en 31 min ≈ 36 MB/día contra techo de 30 MB ⇒ retención < 1 día. El churn viene del pool de auth de `emqx-p2`. Relectura: el `logging: none` de producción probablemente fue respuesta racional al mismo caudal, no descuido. No se corrige ahora: exigiría recrear el contenedor y destruir el volumen con la base sellada.
 - **Cross-wire latente** — `p2/app.env:28` `MQTT_HOST=192.168.1.186` + `MQTT_PORT=8083` apuntan al WS de producción. Exclusivamente browser-facing (`app/nuxt.config.js`, único uso en `app/`) y el front de P2 no se publica. Ligado a D1.
@@ -12897,3 +12897,20 @@ GEN no tiene `coolant_temp` → su accumulator de aceite queda pendiente de defi
 
 **Push:** no hecho (sin orden de Franco). El último respaldo de la rama es `c202606` (2026-12-06).
 
+### Adenda #93 — firmas de Franco 2026-12-06 (segunda tanda) → DEC-REF-154, corpus v1.37
+1. **Orden de cierre C0–C9:** C0 seguridad (después del 08/12) → C1 base (H1, merge a master, corpus al día) → C2 entrega
+   de alarmas al NOC + Modbus → C3 reglas y pantallas → C4 simulador v1.2 → C5 F2c P1–P7 y D1 → C6 diagnóstico D0–D6 +
+   F2d/F3/F6/F7 → C7 v4 → C8 triage del backlog → C9 Hub etapas 1–4.
+2. **C0:** vaciar `logs/*.log` y recrear los contenedores para borrar las líneas con la contraseña de Mongo, después del
+   08/12 y con OK de Franco en el momento.
+3. **Un único merge** de `feature/analisis-equipos` a `master` con etiqueta de versión, cuando C1 esté probado.
+4. **Qr1** (resuelve P3 y el carry-over 3 de arriba): rpm > 1350 en la regla (A0 y A1, mismo equipo), sin su rpm > 300.
+   La ficha no cambia («en marcha» > 300 para banda, widgets y análisis). Descartado el nivel «en régimen» en la ficha.
+   A medir en el Hub: superaciones de aceite entre 300 y 1350 rpm sin alarma. Implementación en C3, con spec.
+5. **DEC-PROC-8 duplicada:** la fila del tripwire (2026-08-11) pasa a **DEC-PROC-9** y se mueve a la tabla DEC-PROC, con
+   nota; la de cierre de sesión conserva DEC-PROC-8 (la citan CLAUDE.md y `tools/apertura.sh`). Cita vieja anotada arriba.
+6. **Documentos firmados en el repo** (resuelve el carry-over 2), copiados de Descargas y revisados (sin credenciales):
+   `propuesta_diagnostico_asistido_2026-11.md` y `spec_hub_instalacion.md` (nuevos), y
+   `auditoria_umbrales_fabricante_2026-10-20.md` (actualizada: línea de estado, P3 y §7 Qr1; el resto igual).
+
+**Push:** no hecho (sin orden de Franco).
