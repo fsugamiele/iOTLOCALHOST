@@ -12919,3 +12919,20 @@ GEN no tiene `coolant_temp` → su accumulator de aceite queda pendiente de defi
 `dece7eb` DEC-REF-153 y `75015cc` DEC-REF-154; 5 archivos .md). Revisión previa: sin `.env`, `*.archive`, `backups/`,
 `sites_real.json`, `devices_state.json`, credenciales, PDF ni binarios. Hash remoto = local (`75015cc`). Este registro
 queda en un commit local, sin subir.
+
+### Adenda #93 — paso 6 y paso 7 del despliegue v1.1 (2026-12-08)
+- **Paso 6: OK** (detalle en `spec_simulador_v1_1.md` §3b, «Resultado del paso 6»). Ejercicio semanal 10:00:04 → 10:10:26
+  ARG en CR00061-ATS, con la red presente. CUMMINS a 1500 rpm durante ~9,5 min, con el aceite en 240–254 kPa. Horómetro
+  +0,167 h, sin retrocesos. El ejercicio no creó corridas, no disparó A0, A1, GE-04 ni GE-07 y no hubo pérdida de red. En el
+  análisis, +1 arranque y MTBF insuficiente.
+- **Hallazgos:**
+  1. `cat-TR-04` «Grupo en marcha con retorno de red» salta en el ejercicio (10:05:41 → 10:10:49): va a pasar todos los
+     martes. Va a C3.
+  2. Hay 6 «set» manuales del usuario wanomi (07/12 y 08/12) **abiertos** en `simruns`. El del 07/12 dejó el grupo ~10 h en
+     marcha (horómetro +9,98 h desde el paso 5).
+- **Reinicio de la PC** en la madrugada del 08/12 (hueco de 62 min): el simulador siguió desde los valores guardados (V2 OK
+  en un reinicio real).
+- **Paso 7:** resultado en la spec y respaldo de la rama con `git push origin feature/analisis-equipos` (orden de Franco
+  2026-12-08). Incluye `cf2ab67` (el registro del push anterior) y este commit, y se verifica que el hash remoto sea igual
+  al local.
+

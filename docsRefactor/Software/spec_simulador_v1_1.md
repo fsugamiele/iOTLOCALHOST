@@ -351,6 +351,29 @@ más altos de la base (máx. 3048,8 h el 03/10) son de ensayos (`service_due` lo
    y el MTBF sigue en «datos insuficientes».
 7. Si la máquina estuvo apagada a las 10:00, **no hay ejercicio esa semana** (Qw2): se anota y se espera al 15/12.
 
+**Resultado del paso 6 (martes 2026-12-08, verificado 10:35 ARG; hora ARG = UTC − 3):**
+
+| # | Qué | Resultado |
+|---|---|---|
+| 1 | Un solo ejercicio, nada en TEST2 | **OK.** En el log de `wanomi-sim`, una sola línea «[CR00061/ATS] weekly_exercise (programado 2026-12-08 10:00)» a las 10:00:04, y «complete» a las 10:10:26. TEST2: `gen_status` STOPPED toda la ventana, sin rpm. |
+| 2 | ATS con red presente | **OK, con un desvío de horario.** STARTING 10:00:04 → RUNNING 10:00:10 → **STOPPED 10:10:16** (se esperaba ~10:09:50: el motor para a las 10:09:55 y el ATS informa STOPPED 21 s después). Red presente toda la ventana: `mains_voltage` entre 210 y 227 V. |
+| 3 | CUMMINS y horómetro | **OK.** rpm entre 1491 y 1509, de 10:00:30 a 10:09:55. Presión de aceite en marcha entre 240 y 254 kPa; refrigerante, máximo 77 °C. Horómetro **2978,917 → 2979,083 (+0,167 h)**, sin retrocesos. |
+| 4 | 0 corridas nuevas | **El ejercicio no creó ninguna** (Qw5 OK). Pero en `simruns` hay **6 corridas nuevas que no son del ejercicio**: «set» manuales del usuario wanomi desde la pantalla del simulador (07/12 11:57–11:58 y 08/12 09:22–09:24 ARG), `genset_running` en CR00061-GEN y `gen_status` en CR00061-ATS. **Las 6 siguen abiertas** (`end` vacío). Total: 48. |
+| 5 | Sin A0, A1, GE-04, GE-07 ni pérdida de red | **OK.** Ninguna de esas reglas disparó, y no hubo alarmas de pérdida de red. **Hallazgo:** `cat-TR-04` «Grupo en marcha con retorno de red» (aviso) disparó a las 10:05:41 y se resolvió a las 10:10:49. El ejercicio es con red presente (DEC-REF-77-A), así que la regla lo toma como un ATS que no volvió a la red: **va a saltar todos los martes**. Queda para C3. |
+| 6 | Análisis de 30 días | **OK.** 13 arranques en 30 días. Desde el despliegue hay 3 tramos de marcha: el del ejercicio (+1) y dos manuales (07/12 11:58 y 08/12 09:23 ARG). La banda de aceite incluye las lecturas del ejercicio (p5–p95 240–334 kPa, n = 5776). MTBF «insuficiente» (0 de 5). |
+| 7 | Máquina encendida | **Sí,** a las 10:00. La PC se reinició en la madrugada: los datos se cortaron a las 21:57 del 07/12 y volvieron a las 22:59 ARG. El simulador **siguió desde el último valor guardado** (horómetro 2978,883, tanques sin salto). V2 quedó verificado en un reinicio real. |
+
+**Observaciones (fuera del criterio del paso 6):**
+- **Horómetro desde el paso 5: 2969,10 → 2979,08 (+9,98 h).** Casi todo viene del «set» manual del 07/12 a las 11:58 ARG: el
+  grupo quedó en marcha **~10 h** (599 min), hasta que la PC se apagó. Al volver arrancó detenido, porque solo persisten
+  `run_hours` y `fuel_level`. El tanque del CUMMINS bajó a 61,5 %. Esa marcha también disparó F4, SG-02, SG-04, TR-04, AR-08,
+  GA1 (autonomía) y las de baseline de rendimiento de combustible del 07/12.
+- **Las 6 corridas abiertas** son de prueba de la pantalla. Para el análisis, un «set» abierto se corta solo en `TOPE_SET_MS`
+  (`analysisData.js:129`). En el registro igual quedan sin cierre. No las toqué: cerrarlas o dejarlas lo decide Franco.
+
+**Veredicto del paso 6: OK.** El ejercicio semanal funciona como se firmó. Quedan dos hallazgos para después: TR-04 en el
+ejercicio (C3) y las corridas manuales abiertas.
+
 ## 4 · Orden y commits
 | # | Bloque | Mensaje |
 |---|---|---|
